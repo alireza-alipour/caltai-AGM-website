@@ -680,7 +680,7 @@ function renderDetail(animate = false) {
         (d>=5?'<p>Remove duplicates and poor-fit contacts, then rank by segment fit and role.</p>':
           [['Apollo','24'],['HubSpot','12'],['Public web','8']].map(([name,count],i)=>'<div class="work-source"><span>'+name+'</span><span>'+(d>=i+2?count+' found':d===i+1&&!historical?'Searching…':'Queued')+'</span></div>').join('')));
     } else {
-      mobileContent=panel(d===0?'Candidate criteria':'Research · simulated','<b>Founder-led B2B teams</b><p>Small team, limited marketing resources.</p>'+(d===1?'<div class="work-source"><span>Apollo</span><span>Searching…</span></div>':''));
+      mobileContent=panel(d===0?'Candidate criteria':'Research · simulated','<b>Founder-led B2B teams</b><p>Small team, limited marketing resources.</p>'+(d===1&&!historical?'<div class="work-source"><span>Apollo</span><span>Searching…</span></div>':''));
     }
   } else if (selected === 'approval') {
     mobileContent=d>=3?panel('Reported evidence','<div class="work-metrics">'+metric(3,'Interviews')+metric('2/3','Onboarding')+'</div><p>All three confirmed the problem. Two prioritized onboarding.</p>'):
