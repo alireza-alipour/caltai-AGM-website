@@ -1203,35 +1203,44 @@ section.section.trust>div{min-width:0}
 section.section.trust .trust-card{padding:0}
 }
 </style><style id="section-transitions">
-/* Full-width background bands. Keep the dark closing card independent. */
-#main > #approach, #main > #autonomy, #main > #capabilities {
+/* Page background only; preserve white UI surfaces and dark CTA. */
+body,.site-header{background:#F5F5F2}
+#main > #autonomy{border-top:1px solid #d5d5cf;padding-top:clamp(48px,6vw,88px)}
+#main > #capabilities{
   position:relative;
-  isolation:isolate;
+  z-index:2;
+  background:#F5F5F2;
+  padding-top:clamp(40px,6vw,80px);
+  box-shadow:0 -1px 0 #deded8;
 }
-#main > #approach::before, #main > #autonomy::before, #main > #capabilities::before {
+#main > #capabilities::before{
   content:"";
   position:absolute;
-  inset:0;
-  z-index:-1;
   pointer-events:none;
-  background:var(--section-wash);
-  border-image:var(--section-wash) 1 fill / 0 / 0 100vmax;
+  left:0;right:0;top:-25px;height:25px;
+  background:conic-gradient(from 90deg,#F5F5F2 25%,transparent 0 50%,#F5F5F2 0 75%,transparent 0) 0 0/10px 10px;
+  mask-image:linear-gradient(to bottom,transparent,#000);
 }
-#main > #approach {
-  --section-wash:linear-gradient(180deg,#fcfbf8 0%,#eae7e2 12%,#eae7e2 88%,#eae7e2 100%);
+@supports (animation-timeline:view()){
+  @media(prefers-reduced-motion:no-preference){
+    #main > #capabilities.reveal.is-visible{
+      animation:manager-layer-in linear both;
+      animation-timeline:view();
+      animation-range:entry 0% entry 45%;
+    }
+    @keyframes manager-layer-in{
+      from{transform:translateY(24px)}
+      to{transform:translateY(0)}
+    }
+    #main > #capabilities::before{
+      animation:pixel-edge-in linear both;
+      animation-timeline:view();
+      animation-range:entry 0% entry 45%;
+    }
+    @keyframes pixel-edge-in{from{opacity:0}to{opacity:1}}
+  }
 }
-#main > #autonomy {
-  --section-wash:linear-gradient(180deg,#eae7e2 0%,#fcfbf8 12%,#fcfbf8 100%);
-  padding-top:clamp(64px,7vw,100px);
-}
-#main > #capabilities {
-  --section-wash:linear-gradient(180deg,#fcfbf8 0%,#e9e6ef 15%,#e9e6ef 85%,#fcfbf8 100%);
-}
-#main > .trust {background:linear-gradient(155deg,#f5f3ef,#eae7e2);}
-#main > #early-access {background:#111;color:#fff;border-color:#111;}
-@media(max-width:760px){
-  #main > #approach,#main > #autonomy,#main > #capabilities {padding-block:52px;}
-}
+#main > #early-access{background:#111;color:#fff;border-color:#111}
 </style></head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
