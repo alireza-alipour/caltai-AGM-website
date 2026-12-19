@@ -1202,6 +1202,34 @@ section.section.trust{box-sizing:border-box;padding:28px 20px!important;gap:18px
 section.section.trust>div{min-width:0}
 section.section.trust .trust-card{padding:0}
 }
+</style><style id="section-transitions">
+/* Full-width soft background bands, without changing content width. */
+#main > #approach, #main > #capabilities, #main > #early-access {
+  position:relative;
+  isolation:isolate;
+}
+#main > #approach::before, #main > #capabilities::before, #main > #early-access::before {
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:-1;
+  pointer-events:none;
+  background:var(--section-wash);
+  border-image:var(--section-wash) 1 fill / 0 / 0 100vmax;
+}
+#main > #approach {
+  --section-wash:linear-gradient(180deg,#fcfbf8 0%,#f2f1ee 24%,#f2f1ee 76%,#fcfbf8 100%);
+}
+#main > #capabilities {
+  --section-wash:linear-gradient(180deg,#fcfbf8 0%,#f1eff5 24%,#f1eff5 76%,#fcfbf8 100%);
+}
+#main > #early-access {
+  --section-wash:linear-gradient(180deg,#fcfbf8 0%,#f0eef5 55%,#fcfbf8 100%);
+}
+#main > .trust {background:linear-gradient(155deg,#f8f7f5,#efeeeb);}
+@media(max-width:760px){
+  #main > #approach,#main > #capabilities {padding-block:52px;}
+}
 </style></head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
