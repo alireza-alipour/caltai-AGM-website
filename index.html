@@ -1209,15 +1209,15 @@ body,.site-header{background:#F5F5F2}
 #main > #autonomy{position:sticky;top:var(--autonomy-pin-top,0px);z-index:0}
 #main > #capabilities{
   position:relative;z-index:2;isolation:isolate;
-  background:#F5F5F2;padding-top:clamp(40px,6vw,80px);
+  background:#EAEAE5;padding-top:clamp(40px,6vw,80px);
 }
 #main > #capabilities::before{
   content:"";position:absolute;inset:0 calc((100% - 100vw)/2);
-  background:#F5F5F2;z-index:-1;pointer-events:none;
+  background:#EAEAE5;z-index:-1;pointer-events:none;
 }
 #manager-pixel-edge{
   position:absolute;bottom:100%;left:50%;transform:translateX(-50%);
-  width:100vw;height:35px;display:block;pointer-events:none;
+  width:100vw;height:100px;display:block;pointer-events:none;
 }
 #main > #capabilities ~ section{position:relative;z-index:2}
 #main > #early-access{background:#111;color:#fff;border-color:#111}
@@ -1453,24 +1453,53 @@ toggle.addEventListener('click',()=>setOpen(true));close.addEventListener('click
   const edge=document.getElementById('manager-pixel-edge');
   if(!autonomy||!edge)return;
   const context=edge.getContext('2d');
+  const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
+  const pixelSize=25, edgeHeight=100;
+  let width=0, frame=0, lastTick=-1;
+  function drawPixels(tick){
+    if(!context)return;
+    context.clearRect(0,0,width,edgeHeight);
+    context.fillStyle='#EAEAE5';
+    for(let column=0;column<Math.ceil(width/pixelSize);column++){
+      const phase=tick+column*0.71;
+      const base=1+Math.floor((Math.sin(column*2.39)+1)*1.5);
+      const movement=Math.sin(phase*0.65)>0.35?1:0;
+      const cells=Math.min(4,base+movement);
+      for(let row=0;row<cells;row++){
+        context.fillRect(column*pixelSize,edgeHeight-(row+1)*pixelSize,pixelSize,pixelSize);
+      }
+    }
+  }
+  function animate(time){
+    const tick=Math.floor(time/150);
+    if(tick!==lastTick){drawPixels(tick);lastTick=tick;}
+    frame=requestAnimationFrame(animate);
+  }
+  function syncAnimation(){
+    const bounds=edge.getBoundingClientRect();
+    const visible=bounds.bottom>0&&bounds.top<window.innerHeight;
+    if(visible&&!reducedMotion.matches&&!frame&&!document.hidden){
+      frame=requestAnimationFrame(animate);
+    }else if((!visible||reducedMotion.matches||document.hidden)&&frame){
+      cancelAnimationFrame(frame);frame=0;
+    }
+  }
   function layoutTransition(){
     const header=document.querySelector('.site-header');
     const headerHeight=header?header.getBoundingClientRect().height:0;
     autonomy.style.setProperty('--autonomy-pin-top',Math.min(headerHeight,window.innerHeight-autonomy.offsetHeight)+'px');
     if(!context)return;
-    const width=Math.ceil(edge.getBoundingClientRect().width);
+    width=Math.ceil(edge.getBoundingClientRect().width);
     const scale=window.devicePixelRatio||1;
-    edge.width=Math.ceil(width*scale);edge.height=Math.ceil(35*scale);
+    edge.width=Math.ceil(width*scale);edge.height=Math.ceil(edgeHeight*scale);
     context.setTransform(scale,0,0,scale,0,0);
-    context.fillStyle='#F5F5F2';
-    // Deterministic irregular edge, using exactly five CSS pixel cells.
-    for(let column=0;column<Math.ceil(width/5);column++){
-      const height=5*(1+((column*37 ^ column*column*13)>>>0)%7);
-      context.fillRect(column*5,35-height,5,height);
-    }
+    drawPixels(0);syncAnimation();
   }
   layoutTransition();
   window.addEventListener('resize',layoutTransition,{passive:true});
+  window.addEventListener('scroll',syncAnimation,{passive:true});
+  document.addEventListener('visibilitychange',syncAnimation);
+  reducedMotion.addEventListener('change',syncAnimation);
   if('ResizeObserver' in window)new ResizeObserver(layoutTransition).observe(autonomy);
 })();
 </script></body></html>
