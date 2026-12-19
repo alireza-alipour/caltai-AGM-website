@@ -558,13 +558,36 @@ function shownTasks() {
 function badge(status) {
   return `<span class="queue-status ${status==='Done'?'green':status==='New'?'purple':''}" data-working="${status==='Working'}">${status==='Working'?orb()+'<span class="discovery-spinner"></span>':''}${status}</span>`;
 }
+const mobileTaskTitles = {
+  assessment: 'Validate objective',
+  discovery: 'Find interview candidates',
+  approval: 'Review interviews',
+  evaluation: 'Evaluate findings',
+  signal: 'Review market signal',
+  next: 'Review positioning'
+};
 function renderQueue() {
+  const priorSelection = queueItems.querySelector('[aria-pressed="true"]')?.dataset.view;
+  const priorScroll = queueItems.scrollLeft;
   const focusedId = document.activeElement?.dataset.view;
   queueItems.innerHTML = shownTasks().map(id => {
     const t = tasks[id], state = taskState[id];
-    return `<button type="button" class="queue-item" data-view="${id}" aria-pressed="${selected===id}"><span class="queue-item-top">${t.label}${badge(state.status)}</span><b>${t.title}</b><span class="task-card-meta"><span>${t.owner==='AGM'?orb():icon('user')} ${t.owner}</span><span>${state.done}/${t.steps.length} steps ${icon('arrow')}</span></span></button>`;
+    return `<button type="button" class="queue-item" data-view="${id}" aria-pressed="${selected===id}" aria-label="${t.title}, ${state.status}"><span class="queue-item-top">${t.label}${badge(state.status)}</span><b class="desktop-task-title">${t.title}</b><b class="mobile-task-title">${mobileTaskTitles[id]}</b><span class="task-card-meta"><span>${t.owner==='AGM'?orb():icon('user')} ${t.owner}</span><span>${state.done}/${t.steps.length} steps ${icon('arrow')}</span></span></button>`;
   }).join('') || (objectiveSubmitted?'<p class="motion-empty">No tasks in this view.</p>':'<p class="motion-empty">Set the objective to begin.</p>');
   if (focusedId) queueItems.querySelector(`[data-view="${focusedId}"]`)?.focus({preventScroll:true});
+  if (matchMedia('(max-width:760px)').matches) {
+    queueItems.scrollLeft = priorScroll || 0;
+    const card = queueItems.querySelector('[aria-pressed="true"]');
+    if (card && priorSelection !== selected) {
+      // Only scroll the task strip; never reposition the surrounding webpage.
+      const left = card.offsetLeft - 12;
+      const right = card.offsetLeft + card.offsetWidth + 12;
+      if (left < queueItems.scrollLeft) queueItems.scrollLeft = left;
+      else if (right > queueItems.scrollLeft + queueItems.clientWidth) {
+        queueItems.scrollLeft = right - queueItems.clientWidth;
+      }
+    }
+  }
 }
 function renderObjective(animate) {
   const submitted = objectiveSubmitted;
@@ -575,6 +598,7 @@ function renderObjective(animate) {
       <div class="objective-entry-icon">${orb()}</div>
       <div class="objective-input-box"><span class="objective-plus" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>
       <input id="demo-objective-input" aria-label="Illustrative growth objective" placeholder="Ask AGM about your growth..." value="${objectiveDraft}" readonly>
+      <span id="mobile-objective-text" class="mobile-objective-text ${objectiveDraft?'':'is-placeholder'}">${objectiveDraft||'Ask AGM about your growth...'}</span>
     <button class="objective-submit" type="button" data-submit-objective ${submitted?'disabled':''} aria-label="${submitted?'Objective submitted':'Submit example objective'}">${submitted?icon('check'):'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-7 7 7-7 7 7"/></svg>'}</button></div></div>
     <div class="objective-entry-note">${submitted?'<span class="objective-confirmed">'+icon('check')+' Objective submitted</span>':'Illustrative objective · No external actions'}</div>
     ${submitted?'<button type="button" class="objective-back" data-open-validation>View objective validation '+icon('arrow')+'</button>':''}
@@ -584,11 +608,13 @@ function renderObjective(animate) {
 }
 function stepNavigation(t,state,inspected) {
   const current=Math.min(state.done,t.steps.length-1);
+  const visibleStep=inspected??current;
   return `<div class="step-navigation"><div class="step-nav-heading"><span>Task steps · ${state.done}/${t.steps.length} complete</span>${inspected!==undefined?'<button type="button" class="step-live" data-live-step>Return to latest</button>':''}</div>
   <div class="step-selector" role="group" aria-label="Inspect task steps">${t.steps.map(([title],i)=>{
     const done=i<state.done,available=i<=state.done,chosen=i===(inspected??current);
-    return `<button type="button" class="step-choice ${done?'step-complete':available?'step-current':'step-pending'}" data-task-step="${i}" aria-pressed="${chosen}" ${available?'':'disabled'}><span class="step-number">${done?icon('check'):i+1}</span><span>${title}</span></button>`;
-  }).join('')}</div></div>`;
+    return `<button type="button" class="step-choice ${done?'step-complete':available?'step-current':'step-pending'}" aria-label="Step ${i+1}: ${title}${done?', complete':''}" data-task-step="${i}" aria-pressed="${chosen}" ${available?'':'disabled'}><span class="step-number"><span class="step-desktop-mark">${done?icon('check'):i+1}</span><span class="step-phone-mark">${i+1}</span></span><span>${title}</span></button>`;
+  }).join('')}</div>
+  <div class="mobile-step-caption"><span>${t.steps[visibleStep][0]}</span><span class="mobile-step-state">${visibleStep<state.done?'Complete':state.status==='Working'?'In progress':'Pending'}</span></div></div>`;
 }
 function renderDetail(animate = false) {
   if(selected==='objective'){renderObjective(animate);return;}
@@ -634,7 +660,39 @@ function renderDetail(animate = false) {
   }else{
     content=panel('Positioning experiment','<b>Get your first customers without building a growth team.</b><p>Compare with onboarding-focused messaging. Founder approval required before external testing.</p>');
   }
-  focus.innerHTML=`<article class="task-detail"><button type="button" class="task-breadcrumb objective-link" data-view-objective>${icon('target')} <span>${objective}</span>${icon('arrow')}</button><div class="task-detail-title"><div><span class="task-type">${t.label}</span><h3>${t.title}</h3></div>${badge(state.status)}</div><p class="task-purpose">${t.purpose}</p>${stepNavigation(t,state,inspected)}${stepContext}${content}<p class="work-disclaimer">Illustrative workspace · No live integrations or external actions</p></article>`;
+  // Mobile shows the current evidence snapshot, not a second simulated workflow.
+  // Both presentations use the same selected task, progress and historic step.
+  let mobileContent = '';
+  if (selected === 'assessment') {
+    mobileContent = d>=3
+      ? panel('AGM decision','<b>'+t.result[1]+'</b><p>'+t.result[2]+'</p>')
+      : panel('Readiness check','<div class="work-source"><span>Product</span><span>Early B2B</span></div><div class="work-source"><span>Target segment</span><span>'+(d>=1?'Unvalidated':'Reviewing…')+'</span></div><div class="work-source"><span>Interviews</span><span>'+(d>=2?'None recorded':'Checking…')+'</span></div>');
+  } else if (selected === 'discovery') {
+    if (d>=6) {
+      mobileContent=panel('Final shortlist · simulated',
+        '<div class="work-metrics">'+metric(5,'Shortlisted')+metric(18,'Qualified')+'</div>'+
+        '<div class="mobile-candidates">'+candidates.map(([name,company,source,score])=>'<div class="mobile-candidate"><span>'+name+'<small>'+company+' · '+source+'</small></span><span>'+score+'/100</span></div>').join('')+'</div>'+
+        '<p>Next: founder reviews and conducts interviews. No outreach sent.</p>');
+    } else if (d>=2) {
+      const discovered=d>=4?44:d===3?36:24;
+      mobileContent=panel(d>=5?'Scoring and refining candidates':'Research · simulated',
+        '<div class="work-metrics">'+metric(discovered,'Discovered')+(d>=5?metric(18,'Qualified'):'')+'</div>'+
+        (d>=5?'<p>Remove duplicates and poor-fit contacts, then rank by segment fit and role.</p>':
+          [['Apollo','24'],['HubSpot','12'],['Public web','8']].map(([name,count],i)=>'<div class="work-source"><span>'+name+'</span><span>'+(d>=i+2?count+' found':d===i+1&&!historical?'Searching…':'Queued')+'</span></div>').join('')));
+    } else {
+      mobileContent=panel(d===0?'Candidate criteria':'Research · simulated','<b>Founder-led B2B teams</b><p>Small team, limited marketing resources.</p>'+(d===1&&!historical?'<div class="work-source"><span>Apollo</span><span>Searching…</span></div>':''));
+    }
+  } else if (selected === 'approval') {
+    mobileContent=d>=3?panel('Reported evidence','<div class="work-metrics">'+metric(3,'Interviews')+metric('2/3','Onboarding')+'</div><p>All three confirmed the problem. Two prioritized onboarding.</p>'):
+      panel(d>=2?'Founder-led outreach':'Founder review','<b>5 shortlisted prospects</b><p>'+(d>=2?'Founder contacts prospects manually. AGM waits for reported findings.':'15-minute interview invitation prepared. Review before contacting anyone.')+'</p>');
+  } else if (selected === 'evaluation') {
+    mobileContent=panel(d>=3?'Revised hypothesis':'Interview evidence','<div class="work-metrics">'+metric('3/3','Problem confirmed')+(d>=2?metric('2/3','Onboarding priority'):'')+'</div>'+(d>=3?'<p><b>Test onboarding-focused positioning.</b> Directional evidence only; expand the sample.</p>':'<p>Evaluating founder-reported interviews.</p>'));
+  } else if (selected === 'signal') {
+    mobileContent=panel('Emerging market signal','<b>Onboarding is a recurring priority</b><div class="work-metrics">'+metric('2/3','Interviews')+(d>=2?metric('Low','Confidence'):'')+'</div><p>Small sample. More evidence is needed.</p>');
+  } else {
+    mobileContent=panel('Positioning experiment','<b>Get your first customers without building a growth team.</b><p>Compare with onboarding-focused messaging. Founder approval required.</p>');
+  }
+  focus.innerHTML=`<article class="task-detail"><button type="button" class="task-breadcrumb objective-link" data-view-objective>${icon('target')} <span>${objective}</span>${icon('arrow')}</button><div class="task-detail-title"><div><span class="task-type">${t.label}</span><h3>${t.title}</h3></div>${badge(state.status)}</div><p class="task-purpose">${t.purpose}</p>${stepNavigation(t,state,inspected)}${stepContext}<div class="desktop-evidence">${content}</div><div class="mobile-evidence">${mobileContent}</div><p class="work-disclaimer">Illustrative workspace · No live integrations or external actions</p></article>`;
   focus.scrollTop = animate ? 0 : prevScroll;
   if(stepFocus!==undefined)focus.querySelector(`[data-task-step="${stepFocus}"]`)?.focus({preventScroll:true});
   if (animate && !reduced) focus.firstElementChild.animate([{opacity:.3,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}],{duration:240,easing:'ease-out'});
@@ -691,8 +749,14 @@ function schedule() {
     if(stage===stages.length){playing=false;play.textContent='Play demo';}
     if(kind==='typing'&&selected==='objective'){
       const input=document.getElementById('demo-objective-input');
-      if(input)input.value=objectiveDraft;
-      else render(previous,false);
+      if(input) {
+        input.value=objectiveDraft;
+        const mobileText=document.getElementById('mobile-objective-text');
+        if(mobileText){
+          mobileText.textContent=objectiveDraft;
+          mobileText.classList.toggle('is-placeholder',false);
+        }
+      } else render(previous,false);
     }else render(previous,false);
     schedule();
   },stages[stage][0]);
@@ -908,10 +972,259 @@ if (productDemo && 'IntersectionObserver' in window &&
 #product .step-context p{margin:4px 0 0}
 @media(max-width:760px){#product .objective-entry{padding:25px 0 16px}#product .objective-entry h3{font-size:21px}#product .objective-composer{gap:7px}#product .objective-entry-icon{flex-basis:33px;width:33px;height:33px}#product .objective-entry-icon img{width:33px;height:33px}#product .objective-input-box{gap:6px;padding:5px}#product .objective-plus{width:23px;height:23px;flex-basis:23px}#product .objective-submit{width:26px;height:26px;flex-basis:26px}#product .objective-input-box input{font-size:11px}#product .step-choice{font-size:10px;padding:5px 6px}}
 </style>
-</head>
+<style id="mobile-workspace">
+/* Mobile AGM concept: one workspace, a compact task queue and stage-specific evidence. */
+#product .mobile-task-title,
+#product .mobile-queue-hint,
+#product .mobile-step-caption,
+#product .mobile-objective-text,
+#product .mobile-evidence { display:none; }
+
+@media (max-width:760px) {
+  #product.app-demo { padding:14px 9px 10px; }
+  #product .demo-caption { display:flex; flex-wrap:wrap; align-items:flex-start; gap:5px 12px; margin:0 3px 12px; }
+  #product .demo-caption h2 { font-size:21px; line-height:1.2; margin-top:4px; }
+  #product .demo-notice { font-size:10px; padding:3px 7px; text-align:left; white-space:normal; }
+  #product .app-window { border-radius:14px; }
+  #product .app-window-top { display:flex; justify-content:space-between; height:40px; padding:0 13px; font-size:11px; background:#faf9f7; }
+  #product .app-window-top .window-dots { display:none; }
+  #product .app-window-top>span:last-child { font-size:10px; color:#81796f; }
+  #product .app-layout { display:flex; flex-direction:column; height:auto; min-height:0; }
+  #product .app-rail, #product .app-calendar, #product .date-menu, #product .queue-bottom { display:none; }
+  #product .app-queue { width:100%; min-width:0; border-right:0; border-bottom:1px solid var(--app-border); background:#f7f5f2; }
+  #product:has(.objective-entry):not(:has(.objective-confirmed)) .app-queue { display:none; }
+  #product .app-window .queue-tools { order:2; height:auto; min-height:0; flex:auto; padding:0 12px 10px; border:0; }
+  #product .queue-filters { width:100%; border-color:#e4ded7; background:#fff; }
+  #product .queue-filters button { min-height:38px; padding:6px 3px; font-size:11px; }
+  #product .queue-body { order:1; padding:12px 0 8px; overflow:visible; min-width:0; }
+  #product .queue-heading { margin:0 12px 9px; gap:8px; align-items:center; }
+  #product .queue-heading>div>span, #product .queue-heading>small { display:none; }
+  #product .queue-heading h3 { font-size:14px; margin:0; font-weight:600; }
+  #product .queue-heading .mobile-queue-hint { display:none; font-size:10px; color:#77716b; }
+  #product .queue-body:has(.queue-item:nth-child(2)) .mobile-queue-hint { display:inline; }
+  #product #queue-items { display:flex; position:relative; gap:8px; overflow-x:auto; padding:2px 12px 6px; scroll-padding-inline:12px; overscroll-behavior-x:contain; scrollbar-width:thin; scrollbar-color:#ded6cf transparent; }
+  #product .queue-item { flex:0 0 min(176px, 66%); width:auto; min-height:86px; border-radius:11px; padding:9px 10px; gap:7px; justify-content:space-between; box-shadow:none; }
+  #product .queue-item:only-child { flex-basis:100%; min-height:76px; }
+  #product .queue-item-top { flex-wrap:nowrap; align-items:center; gap:4px; font-size:10px; line-height:1.3; }
+  #product .queue-item .queue-status { font-size:9px; padding:3px 6px; gap:3px; }
+  #product .queue-item .queue-status .motion-orb { width:11px; height:11px; }
+  #product .queue-item .queue-status .discovery-spinner { width:8px; height:8px; }
+  #product .queue-item .desktop-task-title { display:none; }
+  #product .queue-item .mobile-task-title { display:block; font-size:13px; font-weight:600; line-height:1.25; }
+  #product .queue-item .task-card-meta { display:none; }
+  #product .motion-empty { padding:8px 0; font-size:12px; margin:0; }
+  #product .app-focus { min-width:0; }
+  #product .focus-content { padding:14px 13px 15px; max-height:none; min-height:290px; overflow:visible; }
+  #product .task-detail { max-width:100%; margin:0; min-width:0; }
+  #product .task-breadcrumb { gap:6px; font-size:11px; padding:0 0 10px; min-height:32px; }
+  #product .task-breadcrumb>span { min-width:0; line-height:1.35; }
+  #product .task-detail-title { align-items:flex-start; margin-top:13px; gap:8px; }
+  #product .task-detail-title>div { min-width:0; }
+  #product .task-type { font-size:11px; font-weight:500; color:#77716b; }
+  #product .task-detail h3 { font-size:19px; line-height:1.23; letter-spacing:-.4px; margin-top:3px; }
+  #product .task-detail-title .queue-status { font-size:10px; margin-top:0; padding:4px 7px; max-width:100%; }
+  #product .task-purpose { font-size:12px; margin:9px 0 14px; line-height:1.45; }
+  #product .task-detail:not(.objective-entry)>.task-purpose { display:none; }
+  #product .step-navigation { margin:16px 0 10px; }
+  #product .step-nav-heading { font-size:11px; margin-bottom:7px; }
+  #product .step-live { font-size:11px; padding:7px 4px; }
+  #product .step-selector { display:flex; flex-wrap:nowrap; gap:5px; width:100%; }
+  #product .step-choice { flex:1 1 0; min-width:0; min-height:40px; justify-content:center; padding:5px 3px; border-radius:8px; }
+  #product .step-choice>span:last-child { display:none; }
+  #product .step-number { width:23px; height:23px; font-size:11px; }
+  #product .step-number svg { width:14px; height:14px; }
+  #product .mobile-step-caption { display:flex; align-items:center; gap:8px; margin:8px 0 0; font-size:12px; font-weight:600; color:#54476b; line-height:1.4; }
+  #product .mobile-step-caption .mobile-step-state { color:#81796f; font-size:10px; font-weight:500; white-space:nowrap; }
+  #product .task-detail>.step-context, #product .desktop-evidence { display:none; }
+  #product .mobile-evidence { display:block; min-width:0; }
+  #product .mobile-evidence .task-output { padding:11px 12px; border-radius:10px; margin:8px 0 0; }
+  #product .mobile-evidence .task-output-label { font-size:11px; margin-bottom:6px; }
+  #product .mobile-evidence .task-output>b { display:block; font-size:13px; line-height:1.4; }
+  #product .mobile-evidence .task-output p { font-size:12px; line-height:1.45; margin:5px 0 0; }
+  #product .mobile-evidence .work-source { font-size:12px; padding:6px 0; gap:5px; }
+  #product .mobile-evidence .work-source>span:last-child { text-align:right; color:#7560a3; }
+  #product .mobile-evidence .work-metrics { display:flex; flex-wrap:nowrap; gap:6px; margin:9px 0 0; }
+  #product .mobile-evidence .work-metric { min-width:0; border-color:#e7dff5; padding:7px 8px; gap:1px; background:#fff; }
+  #product .mobile-evidence .work-metric strong { font-size:20px; line-height:1.2; }
+  #product .mobile-evidence .work-metric span { font-size:10px; line-height:1.3; }
+  #product .mobile-evidence .mobile-candidates { display:grid; gap:0; margin-top:7px; }
+  #product .mobile-evidence .mobile-candidate { display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:12px; padding:5px 0; border-top:1px solid #e7dff5; }
+  #product .mobile-evidence .mobile-candidate>span:first-child { min-width:0; }
+  #product .mobile-evidence .mobile-candidate small { display:block; font-size:10px; color:#81796f; }
+  #product .mobile-evidence .mobile-candidate>span:last-child { color:#7560a3; font-weight:600; white-space:nowrap; }
+  #product .work-disclaimer { display:none; }
+  #product .workspace-live { padding:10px 12px; gap:8px; min-height:45px; }
+  #product .workspace-live>.agm-orb { width:22px; height:22px; }
+  #product .workspace-live .workspace-status-text { font-size:11px; line-height:1.4; }
+  #product .workspace-live .workspace-live-dot { flex:0 0 7px; }
+  #product .focus-content:has(.objective-entry) { display:flex; align-items:center; min-height:270px; }
+  #product .objective-entry { width:100%; padding:16px 0 20px; }
+  #product .objective-entry h3 { font-size:23px; line-height:1.18; }
+  #product .objective-composer { gap:7px; margin-top:18px; }
+  #product .objective-entry-icon { flex-basis:29px; width:29px; height:29px; }
+  #product .objective-entry-icon img { width:29px; height:29px; }
+  #product .objective-input-box { padding:5px 6px; min-height:46px; gap:6px; }
+  #product .objective-input-box input { display:none; }
+  #product .mobile-objective-text { display:block; min-width:0; flex:1; font-size:12px; line-height:1.4; overflow-wrap:anywhere; color:#39323e; }
+  #product .mobile-objective-text.is-placeholder { color:#817c74; }
+  #product .objective-plus { flex-basis:23px; width:23px; height:23px; }
+  #product .objective-submit { flex-basis:32px; width:32px; height:32px; }
+  #product .objective-entry-note { margin-top:9px; font-size:11px; }
+  #product .demo-footer { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:7px 2px 0; font-size:11px; }
+  #product .demo-footer>span:first-child { line-height:1.35; }
+  #product .demo-footer>span:last-child { display:flex; gap:7px; }
+  #product .demo-footer button { min-height:38px; padding:6px 12px; font-size:12px; }
+}
+</style>
+<style id="phone-site-design">
+.phone-copy{display:none}
+@media(max-width:760px){
+.desktop-copy{display:none!important}.phone-copy{display:inline}
+.frame{width:calc(100% - 32px);max-width:100%;margin-inline:auto}
+.announcement{font-size:11px;line-height:1.4;padding:8px 12px;min-height:0}
+.announcement a{white-space:normal}
+.site-header .nav{min-height:62px;padding:8px 0;gap:8px}
+.site-header .brand img{width:110px;height:auto}
+.site-header .nav-actions{gap:7px}
+.site-header .nav-actions .button{display:inline-flex;font-size:12px;padding:10px 12px;min-height:42px;gap:6px;white-space:nowrap}
+.site-header .nav-actions .button svg{width:12px;height:12px}
+.hero{padding:48px 0 30px;min-height:0}
+.hero h1{font-size:clamp(38px,10.5vw,56px);line-height:1.04;letter-spacing:-.055em;margin:0}
+.hero .hero-desc{font-size:16px;line-height:1.5;margin:18px auto 20px;max-width:290px}
+.hero .actions{display:flex;flex-direction:column;align-items:center;gap:8px;margin:0}
+.hero .actions .button{min-height:46px;font-size:14px;padding:12px 20px;width:auto}
+.hero .actions .outline{border:0;background:transparent;min-height:42px;padding:8px 12px}
+.hero .micro{font-size:12px;margin:10px 0 0}
+#product.app-demo{margin:0 0 40px;padding:12px 8px 9px}
+#product .demo-caption .kicker{font-size:9px}
+#product .demo-caption h2{font-size:20px}
+.section{padding:40px 0;margin:0;gap:20px}
+.section h2,.closing h2{font-size:clamp(30px,8.5vw,42px);line-height:1.1;letter-spacing:-.045em}
+.section .kicker,.closing .kicker{font-size:10px;letter-spacing:.08em}
+.section-intro,.section-head{margin:0 0 18px;gap:8px}
+.section-intro p,.section-head>p,.autonomy-copy>p,.trust>div>p,.closing>p{font-size:15px;line-height:1.5;margin:10px 0 0;max-width:100%}
+.why-comparison{display:grid;grid-template-columns:1fr;gap:10px}
+.why-card{padding:16px;gap:10px;min-height:0}
+.why-card h3{font-size:19px;line-height:1.25;margin:10px 0}
+.why-description,.why-workflow-label,.why-steps small,.why-outcome>div>span{display:none}
+.why-workflow{padding:0;margin:0}
+.why-steps{gap:4px;margin:0;padding:0}
+.why-steps li{min-height:0;padding:7px 8px;gap:8px}
+.why-steps li b{font-size:12px;line-height:1.35}
+.why-validation-label{font-size:9px}
+.why-outcome{padding:10px;margin:0}
+.why-outcome b{font-size:12px;line-height:1.4}
+.why-takeaway{font-size:14px;margin:14px 0 5px}
+.why-qualification{font-size:11px;line-height:1.45;margin:0}
+.autonomy-section{display:flex;flex-direction:column;gap:18px}
+.autonomy-points{display:none}
+.autonomy-visual{margin:0;width:100%;min-height:0}
+.autonomy-visual img{width:100%;height:auto;max-height:230px;object-fit:cover}
+.autonomy-visual figcaption{font-size:11px;padding:8px}
+.capabilities .editorial-grid{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;padding:2px 0 12px;overscroll-behavior-x:contain;align-items:stretch}
+.capabilities .feature{flex:0 0 88%;min-width:0;max-width:340px;scroll-snap-align:start;min-height:0;padding:16px;gap:12px;display:flex;flex-direction:column}
+.feature-copy h3{font-size:21px;line-height:1.2;margin:7px 0}
+.feature-copy p{font-size:13px;line-height:1.4;margin:0}
+.feature-index{font-size:10px}
+.feature .editorial-surface{width:100%;min-width:0;margin:0;padding:10px;flex:1}
+.feature .surface-head{font-size:11px;gap:4px;flex-wrap:wrap}
+.feature .surface-head small{font-size:9px}
+.feature .library-row,.feature .activity-row,.feature .routing-row{padding:8px 0;gap:6px}
+.feature .library-row b,.feature .activity-row b,.feature .routing-row b{font-size:12px;line-height:1.35}
+.feature .library-row small,.feature .activity-row small,.feature .routing-row small{display:none}
+.feature .review-body p,.feature .review-reason{font-size:12px;line-height:1.4}
+.feature .review-controls{flex-wrap:wrap;font-size:10px}
+.capabilities .phone-copy.swipe-hint{display:block;font-size:12px;color:#777;margin:0 0 10px}
+.trust{display:grid;grid-template-columns:1fr;gap:16px}
+.trust-card{padding:14px;gap:8px}
+.trust-card>div{padding:10px 0;gap:9px}
+.trust-card h3{font-size:14px;margin:0 0 4px}
+.trust-card p{font-size:12px;line-height:1.4;margin:0}
+.faq{display:grid;grid-template-columns:1fr;gap:16px}
+.questions summary{font-size:14px;padding:14px 0;line-height:1.4}
+.questions details p{font-size:13px;line-height:1.5}
+.closing{padding:34px 16px;margin:24px 0 32px;min-height:0}
+.closing .button{margin-top:18px;min-height:46px;font-size:14px}
+.closing-note{font-size:11px;line-height:1.4}
+.footer{padding:20px 0;gap:10px;flex-wrap:wrap;font-size:11px}
+.footer img{width:90px;height:auto}
+.access-dialog{width:calc(100% - 24px);max-height:calc(100dvh - 24px);overflow:auto}
+.access-shell{padding:24px 20px}
+.access-header h2{font-size:28px;line-height:1.12}
+.access-header p{font-size:14px;line-height:1.4}
+.access-row{display:grid;grid-template-columns:1fr;gap:12px}
+.access-fields{gap:9px}
+.access-fields input{font-size:16px;min-height:44px;padding:10px 12px}
+.access-fields label{font-size:13px}
+.access-privacy{font-size:11px;line-height:1.4}
+.access-submit,.access-done{min-height:46px}
+}
+</style>
+<style id="phone-task-drawer">
+#product .phone-task-toggle,#product .phone-task-close,#product .phone-task-backdrop{display:none}
+@media(max-width:760px){
+#product .app-window{position:relative;overflow:hidden}
+#product .app-window-top{padding-right:100px;position:relative}
+#product .app-window-top>span:last-of-type{display:none}
+#product .phone-task-toggle{display:flex;position:absolute;right:9px;top:4px;align-items:center;gap:5px;border:1px solid #ded7cf;background:#fff;color:#39332e;border-radius:20px;padding:6px 10px;min-height:32px;font:inherit;cursor:pointer;z-index:2}
+#product .phone-task-toggle svg{width:15px;height:15px}
+#product .app-window .app-queue{display:flex;position:absolute;inset:0 0 0 auto;width:min(290px,88%);height:100%;z-index:5;overflow-y:auto;box-shadow:-8px 0 30px #0002;transform:translateX(105%);visibility:hidden;transition:transform .24s ease,visibility .24s;pointer-events:none}
+#product.phone-tasks-open .app-window .app-queue{transform:translateX(0);visibility:visible;pointer-events:auto}
+#product .app-window .queue-tools,#product .mobile-queue-hint{display:none!important}
+#product .queue-body{padding:14px 0;flex:1}
+#product .queue-heading{padding-right:38px;min-height:36px}
+#product .phone-task-close{display:grid;place-items:center;position:absolute;right:10px;top:10px;width:36px;height:36px;border:1px solid #ded7cf;border-radius:50%;background:white;color:#39332e;font-size:23px;cursor:pointer}
+#product #queue-items{display:grid;grid-template-columns:1fr;overflow:visible;padding:4px 12px 12px}
+#product .queue-item{width:100%;min-height:76px}
+#product .phone-task-backdrop{display:block;position:absolute;inset:0;z-index:4;background:#211b2955;border:0;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .24s,visibility .24s}
+#product.phone-tasks-open .phone-task-backdrop{opacity:1;visibility:visible;pointer-events:auto}
+#product:has(.objective-entry):not(:has(.objective-confirmed)) .phone-task-toggle{display:none}
+}
+@media(prefers-reduced-motion:reduce){#product .app-queue,#product .phone-task-backdrop{transition:none!important}}
+</style><style id="mobile-polish">
+#product .step-phone-mark{display:none}
+#product .step-desktop-mark{display:grid;place-items:center}
+@media(max-width:760px){
+#product .phone-task-close{padding:0;box-sizing:border-box;line-height:1;display:grid;place-items:center}
+#product .phone-task-close svg{display:block;width:20px;height:20px;margin:0}
+#product .step-selector{gap:0;align-items:center;isolation:isolate}
+#product .step-choice,#product .step-choice[aria-pressed=true]{position:relative;display:flex;justify-content:center;align-items:center;flex:1 1 0;min-width:0;min-height:44px;padding:0;border:0;background:transparent;box-shadow:none;border-radius:0}
+#product .step-choice:not(:last-child)::after{content:"";position:absolute;left:50%;width:100%;height:1px;top:50%;background:#d9d3cd;z-index:-1}
+#product .step-complete:not(:last-child)::after{background:#b3cfc0}
+#product .step-choice .step-number{position:relative;display:grid;place-items:center;width:25px;height:25px;font-size:11px;border:1px solid #ded9d3;background:#f1eeea}
+#product .step-complete .step-number{background:#e4f0e9;border-color:#c4ddce;color:#39815a}
+#product .step-current .step-number{background:#eee5fc;border-color:#a58ad9;color:#7953ba}
+#product .step-choice[aria-pressed=true] .step-number{outline:2px solid #a58ad9;outline-offset:2px}
+#product .step-number .step-desktop-mark{display:none}
+#product .step-number .step-phone-mark{display:block}
+#product .step-choice:disabled{opacity:1}
+section.section.trust{box-sizing:border-box;padding:28px 20px!important;gap:18px}
+section.section.trust>div{min-width:0}
+section.section.trust .trust-card{padding:0}
+}
+</style><style id="section-transitions">
+body,.site-header{background:#F5F5F2}
+.manager-transition-stage{position:relative;isolation:isolate}
+.manager-transition-stage > #autonomy{border-top:1px solid #d5d5cf;padding-top:clamp(48px,6vw,88px);position:sticky;top:var(--autonomy-pin-top,0px);z-index:0;margin-bottom:clamp(140px,24vh,240px)}
+.manager-transition-stage > #autonomy.reveal,.manager-transition-stage > #capabilities.reveal{animation:none;opacity:1;transform:none}
+.manager-transition-stage > #capabilities{position:relative;z-index:2;isolation:isolate;background:#F5F5F2;padding-top:180px}
+.manager-transition-stage > #capabilities::before{content:"";position:absolute;inset:0 calc((100% - 100vw)/2);background:#F5F5F2;z-index:-1;pointer-events:none}
+#manager-pixel-edge{position:absolute;bottom:calc(100% - 25px);left:50%;transform:translateX(-50%);width:100vw;height:125px;display:block;filter:drop-shadow(0 -6px 9px rgba(0,0,0,.14));clip-path:inset(-40px -40px 25px -40px);pointer-events:none}
+#main > .manager-transition-stage ~ section{position:relative;z-index:2;isolation:isolate}
+#main > .manager-transition-stage ~ section.reveal{animation:none;opacity:1;transform:none}
+#main > .manager-transition-stage ~ section.reveal.is-visible > *{animation:enter .55s ease both}
+#main > #faq{background:#F5F5F2}
+#main > #early-access{background:#111;color:#fff;border-color:#111}
+footer{position:relative;background:#F5F5F2}
+@media(prefers-reduced-motion:reduce){
+.manager-transition-stage > #autonomy{position:relative;top:auto;margin-bottom:0}
+#manager-pixel-edge{display:none}
+#main > .manager-transition-stage ~ section.reveal.is-visible > *{animation:none}
+}
+</style></head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<div class="announcement"><span aria-hidden="true" class="announcement-dot"></span> Soon AGM will be ready to use, <a data-early-access="" href="#early-access">Join our early-access programme <svg class="cta-arrow" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M7 7h10v10"/></svg></a></div>
+<div class="announcement"><span aria-hidden="true" class="announcement-dot"></span> <span class="desktop-copy">Soon AGM will be ready to use, </span><span class="phone-copy">AGM is coming soon. </span><a data-early-access="" href="#early-access">Join our early-access programme <svg class="cta-arrow" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M7 7h10v10"/></svg></a></div>
 <header class="site-header"><nav aria-label="Main navigation" class="frame nav reference-nav">
 <a aria-label="CaltAI home" class="brand" href="#top"><img alt="CaltAI" height="34" src="data:image/svg+xml;base64,PHN2ZwogICAgd2lkdGg9IjEwMyIKICAgIGhlaWdodD0iMjQiCiAgICB2aWV3Qm94PSIwIDAgMTAzIDI0IgogICAgZmlsbD0ibm9uZSIKICAgIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICA+CiAgICA8cGF0aCBkPSJNMTYuMDg3OCAwLjA5OTAxODJDMTYuMDg3OCAxLjAxNTg4IDE2LjI2ODUgMS45MjM5MSAxNi42MTk0IDIuNzcwOTZDMTYuOTcwMiAzLjYxODAyIDE3LjQ4NDUgNC4zODc4NiAxOC4xMzI5IDUuMDM2MTlDMTguNzgxMiA1LjY4NDQ5IDE5LjU1MSA2LjE5ODgyIDIwLjM5ODEgNi41NDk2OUMyMS4yMTc3IDYuODg5MTcgMjIuMDk0NCA3LjA2ODUzIDIyLjk4MDkgNy4wNzk4NVY0LjQyOTc1SDI3LjU3NzlWNy4yNTg3NkgyMy4xNTg4VjExLjUwMDdIMjcuNTc3OVYyMy4xNjg0SDIyLjk4MDlWMTYuMDk4OEMyMi4wOTQ0IDE2LjExMDEgMjEuMjE3NyAxNi4yODk4IDIwLjM5ODEgMTYuNjI5M0MxOS41NTEgMTYuOTgwMiAxOC43ODEyIDE3LjQ5NDUgMTguMTMyOSAxOC4xNDI4QzE3LjQ4NDUgMTguNzkxMSAxNi45NzAyIDE5LjU2MSAxNi42MTk0IDIwLjQwOEMxNi4yNjg1IDIxLjI1NTEgMTYuMDg3OCAyMi4xNjMxIDE2LjA4NzggMjMuMDhWMjMuMTY4N0gxMS40OTA4VjIzLjE2NzNDOC40NTE3MyAyMy4xNDQyIDUuNTQyMSAyMS45MjggMy4zOTE0MiAxOS43NzczQzEuMjE5OTYgMTcuNjA1OCAtMi4zMDA3NmUtMDcgMTQuNjYwNSAwIDExLjU4OTVDNy4xNjY1MmUtMDUgOC41MTg2MiAxLjIyIDUuNTczNDkgMy4zOTE0MiAzLjQwMjAyQzUuNTQyMDkgMS4yNTEzOCA4LjQ1MTc1IDAuMDM0NDc3NiAxMS40OTA4IDAuMDExMjk0MVYwLjAxMDI1MzlIMTYuMDg3OFYwLjA5OTAxODJaTTExLjY2OCA0LjYwNzI4SDExLjU3OTJDOS43Mjc0NyA0LjYwNzI4IDcuOTUxNDcgNS4zNDI5NyA2LjY0MjA2IDYuNjUyMzJDNS4zMzI2OCA3Ljk2MTcxIDQuNTk3MDcgOS43Mzc3NSA0LjU5NzAxIDExLjU4OTVMNC41OTkwOSAxMS43NjI5QzQuNjQzNDggMTMuNTUxOCA1LjM3MzU5IDE1LjI1ODIgNi42NDIwNiAxNi41MjY3QzcuOTUxNDkgMTcuODM2MSA5LjcyNzQxIDE4LjU3MTcgMTEuNTc5MiAxOC41NzE3SDExLjY2OFYyMS4wNjNDMTIuMDc4NyAxOC43NDExIDEzLjE5MjIgMTYuNTgyMiAxNC44ODIyIDE0Ljg5MjJDMTYuNzEzOCAxMy4wNjA2IDE5LjA5NTggMTEuOTA1OCAyMS42Mzk0IDExLjU4OTFDMTkuMDk1OCAxMS4yNzI1IDE2LjcxMzggMTAuMTE4NCAxNC44ODIyIDguMjg2ODRDMTMuMTkyIDYuNTk2NjEgMTIuMDc4NiA0LjQzNzQ5IDExLjY2OCAyLjExNTI5VjQuNjA3MjhaIiBmaWxsPSIjZmY0YTAwIiAvPgogICAgPHBhdGggZD0iTTk5Ljc2NTYgOS4yMDI2NEgxMDIuNTU5VjIzLjE2ODdIOTkuNzY1NlY5LjIwMjY0WiIgZmlsbD0iIzExMTExMSIgLz4KICAgIDxwYXRoIGQ9Ik05MS4wNDIxIDkuMjAyNjRIOTMuNDU2Mkw5OS4xNDI0IDIzLjE2ODdIOTYuMTA5OEw5NS4xNTIxIDIwLjUxNTJIODkuMzI2Mkw4OC4zNjg2IDIzLjE2ODdIODUuMzM1OUw5MS4wNDIxIDkuMjAyNjRaTTk0LjIzNDMgMTguMTAxTDkyLjczNzkgMTQuMjkwM0M5Mi41MTE4IDEzLjcwNSA5Mi4zNDU2IDEzLjE3MyA5Mi4yMzkyIDEyLjY5NDJDOTIuMDY2MiAxMy4zNTkyIDkxLjkgMTMuODkxMyA5MS43NDA0IDE0LjI5MDNMOTAuMjQ0IDE4LjEwMUg5NC4yMzQzWiIgZmlsbD0iIzExMTExMSIgLz4KICAgIDxwYXRoIGQ9Ik04My43MDY5IDIzLjE2OUM4Mi42NTYxIDIzLjE2OSA4MS44NjQ3IDIyLjkwOTYgODEuMzMyNiAyMi4zOTA5QzgwLjgwMDYgMjEuODcyMSA4MC41MzQ2IDIxLjA2MDcgODAuNTM0NiAxOS45NTY4VjE1LjA4ODZINzkuMDc4MVYxMi43OTQySDgwLjUzNDZWMTAuNjk5Mkw4My4yMjggMTAuNDE5OVYxMi43OTQySDg1LjQyMjdWMTUuMDg4Nkg4My4yMjhWMTkuODE3MUM4My4yMjggMjAuNDU1NiA4My41MDc0IDIwLjc3NDggODQuMDY2IDIwLjc3NDhIODUuMTgzM1YyMy4xNjlIODMuNzA2OVoiIGZpbGw9IiMxMTExMTEiIC8+CiAgICA8cGF0aCBkPSJNNzUuNDkyMiA4LjYwNEg3OC4xODU2VjIzLjE2ODZINzUuNDkyMlY4LjYwNFoiIGZpbGw9IiMxMTExMTEiIC8+CiAgICA8cGF0aCBkPSJNMzguNzk2OSAtNi4yNzU3ZS0wNUgzOS42MjgyTDM5LjYyODIgMjMuMTYzMUgzOC43OTY5TDM4Ljc5NjkgLTYuMjc1N2UtMDVaIiBmaWxsPSIjMTExMTExIiAvPgogICAgPHBhdGggZD0iTTY4LjAxNjEgMTIuNTUwOEM2OS4yMjg4IDEyLjU1MDggNzAuMzQ4IDEyLjk1MDYgNzEuMjQ5MyAxMy42MjU1VjEyLjc4NjFINzMuODkwNFYyMy4xNjg4SDcxLjI0OTNWMjIuMjczOUM3MC4zNDggMjIuOTQ4OCA2OS4yMjg4IDIzLjM0ODcgNjguMDE2MSAyMy4zNDg3QzY1LjAzNDQgMjMuMzQ4NyA2Mi42MTcyIDIwLjkzMTUgNjIuNjE3MiAxNy45NDk3QzYyLjYxNzIgMTQuOTY4IDY1LjAzNDQgMTIuNTUwOCA2OC4wMTYxIDEyLjU1MDhaTTY4LjE2MTIgMTQuODczOEM2Ni40NjI0IDE0Ljg3MzggNjUuMDg1MiAxNi4yNTA5IDY1LjA4NTIgMTcuOTQ5N0M2NS4wODUyIDE5LjY0ODUgNjYuNDYyNCAyMS4wMjU3IDY4LjE2MTIgMjEuMDI1N0M2OS44NiAyMS4wMjU3IDcxLjIzNzEgMTkuNjQ4NSA3MS4yMzcxIDE3Ljk0OTdDNzEuMjM3MSAxNi4yNTEgNjkuODYgMTQuODczOCA2OC4xNjEyIDE0Ljg3MzhaIiBmaWxsPSIjMTExMTExIiAvPgogICAgPHBhdGggZD0iTTU3Ljg3MjUgOC42NjgxOEM1OS4zMDgxIDguNDA5ODggNjAuNzg3OSA4LjU4MzE3IDYyLjEyNSA5LjE2NTkzQzYzLjQxNzkgOS43Mjk0MSA2NC41MjEgMTAuNjUxMyA2NS4zMDQ5IDExLjgyMTNDNjQuNDY3NyAxMi4xNzE1IDYzLjcxMjggMTIuNjk0MSA2My4wOTEyIDEzLjM1MTNDNjIuNTkyIDEyLjU5MjggNjEuODgzMSAxMS45OTUzIDYxLjA1IDExLjYzMjJDNjAuMjAwNyAxMS4yNjIgNTkuMjYwNyAxMS4xNTE5IDU4LjM0ODggMTEuMzE2QzU3LjQzNyAxMS40ODAxIDU2LjU5NDIgMTEuOTEwOSA1NS45MjcyIDEyLjU1MzlDNTUuMjYwMiAxMy4xOTY5IDU0Ljc5ODggMTQuMDIzMyA1NC42MDE1IDE0LjkyODZDNTQuNDA0MSAxNS44MzM4IDU0LjQ3OTYgMTYuNzc3MiA1NC44MTg1IDE3LjYzOTZDNTUuMTU3MyAxOC41MDE5IDU1Ljc0NDEgMTkuMjQ0NCA1Ni41MDQ5IDE5Ljc3MzFDNTcuMjY1NyAyMC4zMDE4IDU4LjE2NjMgMjAuNTkzMiA1OS4wOTI2IDIwLjYxMDJDNjAuMDA0NSAyMC42MjY4IDYwLjkwMTEgMjAuMzc2NyA2MS42NzI2IDE5Ljg5MTRDNjEuOTY3OSAyMC43NTIzIDYyLjQ0MTUgMjEuNTM4NiA2My4wNTUxIDIyLjIwMDFDNjEuODUxOSAyMi45NDM2IDYwLjQ1OTQgMjMuMzI2IDU5LjA0MzQgMjMuM0M1Ny41ODUxIDIzLjI3MzMgNTYuMTY3NCAyMi44MTQ3IDU0Ljk2OTcgMjEuOTgyM0M1My43NzIgMjEuMTQ5OCA1Mi44NDggMTkuOTgxIDUyLjMxNDYgMTguNjIzNEM1MS43ODEyIDE3LjI2NTkgNTEuNjYyMyAxNS43ODA2IDUxLjk3MyAxNC4zNTU1QzUyLjI4MzcgMTIuOTMwNCA1My4wMTAxIDExLjYyOTMgNTQuMDYwMiAxMC42MTdDNTUuMTEwMiA5LjYwNDY5IDU2LjQzNyA4LjkyNjQ4IDU3Ljg3MjUgOC42NjgxOFoiIGZpbGw9IiMxMTExMTEiIC8+CiAgPC9zdmc+" width="145"/></a>
 <div class="nav-links" id="site-navigation">
@@ -920,15 +1233,15 @@ if (productDemo && 'IntersectionObserver' in window &&
 </div><div class="nav-actions"><a class="button primary small" data-early-access="" href="#early-access">Request early access <svg class="cta-arrow" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M7 7h10v10"/></svg></a><button aria-controls="site-navigation" aria-expanded="false" aria-label="Toggle navigation" class="mobile-nav-toggle" type="button"><span></span><span></span></button></div>
 </nav></header>
 <main class="frame" id="main">
-<section class="hero" id="top"><div class="hero-content"><h1>Meet your autonomous<br/><em>AI Growth Manager.</em></h1><p class="hero-desc">Know what to do next, why it matters, and how to move your business forward.<br/><strong>Build your product. Let AGM help you grow.</strong></p><div class="actions"><a class="button primary" data-early-access="" href="#early-access">Request early access <svg class="cta-arrow" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M7 7h10v10"/></svg></a><a class="button outline" href="#product"><span aria-hidden="true" class="play">▷</span> See what AGM can do</a></div><p class="micro">For early-stage founders and small B2B teams.</p></div></section>
+<section class="hero" id="top"><div class="hero-content"><h1><span class="desktop-copy">Meet your autonomous<br/><em>AI Growth Manager.</em></span><span class="phone-copy">Your AI<br/><em>Growth Manager.</em></span></h1><p class="hero-desc"><span class="desktop-copy">Know what to do next, why it matters, and how to move your business forward.<br/><strong>Build your product. Let AGM help you grow.</strong></span><span class="phone-copy">Build your product. Let AGM help you grow.</span></p><div class="actions"><a class="button primary" data-early-access="" href="#early-access">Request early access <svg class="cta-arrow" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M7 7h10v10"/></svg></a><a class="button outline" href="#product"><span aria-hidden="true" class="play">▷</span> See what AGM can do</a></div><p class="micro">For early-stage founders and small B2B teams.</p></div></section>
 <section aria-labelledby="demo-title" class="demo-area app-demo" id="product"><div class="demo-caption"><div><span class="kicker"><span class="tiny-dot"></span> INTERACTIVE PRODUCT CONCEPT</span><h2 id="demo-title">Your growth workspace</h2></div><span class="demo-notice">Illustrative data · Not connected</span></div>
-<div class="app-window"><div class="app-window-top"><span aria-hidden="true" class="window-dots"><i></i><i></i><i></i></span><span>AGM / Founder workspace</span><span>Interactive concept</span></div>
+<div class="app-window"><div class="app-window-top"><span aria-hidden="true" class="window-dots"><i></i><i></i><i></i></span><span>AGM / Founder workspace</span><span>Interactive concept</span><button class="phone-task-toggle" type="button" aria-expanded="false" aria-controls="phone-task-queue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1"/></svg>Tasks</button></div>
 <div class="app-layout">
 <aside aria-label="Illustrative workspace navigation, not interactive" class="app-rail"><img alt="CaltAI" class="app-logo" src="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTEiIGhlaWdodD0iNTEiIHZpZXdCb3g9IjAgMCA1MSA1MSIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGNpcmNsZSBjeD0iMjUuMzUxNiIgY3k9IjI1LjM1MTYiIHI9IjI1LjM1MTYiIGZpbGw9IndoaXRlIi8+CjxjaXJjbGUgY3g9IjI1LjM1MTYiIGN5PSIyNS4zNTE2IiByPSIyNC44NTE2IiBzdHJva2U9IiMxMTExMTEiIHN0cm9rZS1vcGFjaXR5PSIwLjI3Ii8+CjxwYXRoIGQ9Ik0yNy41Mzg4IDE0LjQwODdDMjcuNTM4OCAxNS4yODE4IDI3LjcxMDkgMTYuMTQ2NSAyOC4wNDUgMTYuOTUzMkMyOC4zNzkxIDE3Ljc1OTggMjguODY4OSAxOC40OTI5IDI5LjQ4NjIgMTkuMTEwM0MzMC4xMDM2IDE5LjcyNzcgMzAuODM2NyAyMC4yMTc0IDMxLjY0MzQgMjAuNTUxNkMzMi40MjM5IDIwLjg3NDggMzMuMjU4NyAyMS4wNDU2IDM0LjEwMjkgMjEuMDU2NFYxOC41MzI4SDM4LjQ4MDZWMjEuMjI2OEgzNC4yNzIzVjI1LjI2NjNIMzguNDgwNlYzNi4zNzcxSDM0LjEwMjlWMjkuNjQ0OUMzMy4yNTg3IDI5LjY1NTcgMzIuNDIzOSAyOS44MjY4IDMxLjY0MzQgMzAuMTUwMUMzMC44MzY3IDMwLjQ4NDIgMzAuMTAzNiAzMC45NzQgMjkuNDg2MiAzMS41OTE0QzI4Ljg2ODkgMzIuMjA4OCAyOC4zNzkxIDMyLjk0MTkgMjguMDQ1IDMzLjc0ODVDMjcuNzEwOSAzNC41NTUxIDI3LjUzODggMzUuNDE5OCAyNy41Mzg4IDM2LjI5MjlWMzYuMzc3NUgyMy4xNjEyVjM2LjM3NjFDMjAuMjY3MSAzNi4zNTQxIDE3LjQ5NjQgMzUuMTk1OSAxNS40NDgzIDMzLjE0NzlDMTMuMzgwNSAzMS4wOCAxMi4yMTg3IDI4LjI3NTIgMTIuMjE4OCAyNS4zNTA4QzEyLjIxODggMjIuNDI2NSAxMy4zODA1IDE5LjYyMTkgMTUuNDQ4MyAxNy41NTQxQzE3LjQ5NjQgMTUuNTA2MSAyMC4yNjcyIDE0LjM0NzMgMjMuMTYxMiAxNC4zMjUyTDI3LjUzODggMTQuMzI0MlYxNC40MDg3Wk0yMy4zMjk5IDE4LjcwMThIMjMuMjQ1NEMyMS40ODIgMTguNzAxOCAxOS43OTA4IDE5LjQwMjQgMTguNTQzOCAyMC42NDkzQzE3LjI5NjkgMjEuODk2MiAxNi41OTY0IDIzLjU4NzUgMTYuNTk2NCAyNS4zNTA4TDE2LjU5ODQgMjUuNTE1OUMxNi42NDA2IDI3LjIxOTUgMTcuMzM1OSAyOC44NDQ0IDE4LjU0MzggMzAuMDUyNEMxOS43OTA4IDMxLjI5OTMgMjEuNDgxOSAzMS45OTk4IDIzLjI0NTQgMzEuOTk5OEgyMy4zMjk5VjM0LjM3MjJDMjMuNzIxIDMyLjE2MTEgMjQuNzgxMyAzMC4xMDUzIDI2LjM5MDcgMjguNDk1OUMyOC4xMzQ5IDI2Ljc1MTggMzAuNDAzMiAyNS42NTIgMzIuODI1NCAyNS4zNTA1QzMwLjQwMzIgMjUuMDQ5IDI4LjEzNDkgMjMuOTQ5OSAyNi4zOTA3IDIyLjIwNThDMjQuNzgxMiAyMC41OTYyIDIzLjcyMSAxOC41NDAyIDIzLjMyOTkgMTYuMzI4OFYxOC43MDE4WiIgZmlsbD0iI2ZmNGEwMCIvPgo8L3N2Zz4K"/><div class="rail-buttons"><span class="rail-button rail-active" title="Home"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M15.6 2.7a10 10 0 1 0 5.7 5.7"></path><circle cx="12" cy="12" r="2"></circle><path d="M13.4 10.6 19 5"></path></svg></span><span class="rail-button" title="Objectives"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M12 13V2l8 4-8 4"></path><path d="M20.561 10.222a9 9 0 1 1-12.55-5.29"></path><path d="M8.002 9.997a5 5 0 1 0 8.9 2.02"></path></svg></span><span class="rail-button" title="AGM"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M12 8V4H8"></path><rect height="12" rx="2" width="16" x="4" y="8"></rect><path d="M2 14h2"></path><path d="M20 14h2"></path><path d="M15 13v2"></path><path d="M9 13v2"></path></svg></span><span class="rail-button" title="Tasks"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M21 10.656V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12.344"></path><path d="m9 11 3 3L22 4"></path></svg></span><span class="rail-button" title="Relationships"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M16 2v2"></path><path d="M7 22v-2a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2"></path><path d="M8 2v2"></path><circle cx="12" cy="11" r="3"></circle><rect height="18" rx="2" width="18" x="3" y="4"></rect></svg></span><span class="rail-button" title="Knowledge"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M12 7v14"></path><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"></path></svg></span><span class="rail-button" title="Integrations"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z"></path><path d="m2 22 3-3"></path><path d="M7.5 13.5 10 11"></path><path d="M10.5 16.5 13 14"></path><path d="m18 3-4 4h6l-4 4"></path></svg></span></div><div class="rail-account"><span class="rail-avatar" title="Example founder">F</span><span class="rail-separator"></span><span class="rail-button" title="Settings"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"></path><circle cx="12" cy="12" r="3"></circle></svg></span><span class="rail-button" title="Sign out"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="m16 17 5-5-5-5"></path><path d="M21 12H9"></path><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path></svg></span></div></aside>
-<aside aria-label="Priority queue" class="app-queue"><div class="queue-tools"><div aria-label="Filter priority queue" class="queue-filters" role="group"><button aria-pressed="true" data-filter="all" type="button">All</button><button aria-pressed="false" data-filter="todo" type="button">To do</button><button aria-pressed="false" data-filter="ongoing" type="button">Ongoing</button><button aria-pressed="false" data-filter="signals" type="button">Signals</button></div><span class="date-menu" title="Illustrative date range"><span class="date-icon"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M8 2v4"></path><path d="M16 2v4"></path><rect height="18" rx="2" width="18" x="3" y="4"></rect><path d="M3 10h18"></path></svg></span></span></div><div class="queue-body"><div class="queue-heading"><div><span>PRIORITY QUEUE</span><h3>Needs your attention</h3></div><small>Last 7 days</small></div><div id="queue-items"></div></div><div class="queue-bottom"><span><i></i> Illustrative workspace</span></div></aside>
+<button type="button" class="phone-task-backdrop" aria-label="Close tasks" tabindex="-1"></button><aside id="phone-task-queue" aria-label="Priority queue" class="app-queue"><button class="phone-task-close" type="button" aria-label="Close tasks"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button><div class="queue-tools"><div aria-label="Filter priority queue" class="queue-filters" role="group"><button aria-pressed="true" data-filter="all" type="button">All</button><button aria-pressed="false" data-filter="todo" type="button">To do</button><button aria-pressed="false" data-filter="ongoing" type="button">Ongoing</button><button aria-pressed="false" data-filter="signals" type="button">Signals</button></div><span class="date-menu" title="Illustrative date range"><span class="date-icon"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M8 2v4"></path><path d="M16 2v4"></path><rect height="18" rx="2" width="18" x="3" y="4"></rect><path d="M3 10h18"></path></svg></span></span></div><div class="queue-body"><div class="queue-heading"><div><span>PRIORITY QUEUE</span><h3>Needs your attention</h3></div><span class="mobile-queue-hint">Swipe tasks →</span><small>Last 7 days</small></div><div id="queue-items"></div></div><div class="queue-bottom"><span><i></i> Illustrative workspace</span></div></aside>
 <div class="app-focus"><div class="app-calendar"><div class="calendar-date"><b>21</b><span>July<small>Tuesday</small></span></div><span class="calendar-event"><svg viewbox="0 0 24 24"><rect height="14" rx="2" width="16" x="4" y="6"></rect><path d="M8 3v6m8-6v6M4 11h16"></path></svg> No upcoming events</span><span aria-label="New Objective, illustrative control" class="app-new"><span class="app-new-plus"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg></span><span>New Objective</span></span></div><div aria-live="polite" class="focus-content" id="focus-content"></div><div class="workspace-live"><img alt="" class="agm-orb" src="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTQiIGhlaWdodD0iNTQiIHZpZXdCb3g9IjAgMCA1NCA1NCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGcgZmlsdGVyPSJ1cmwoI2ZpbHRlcjBfaV8yMjYwXzIyMTQpIj4KPGNpcmNsZSBjeD0iMjYuNzUxNiIgY3k9IjI2Ljc1MTYiIHI9IjI2Ljc1MTYiIGZpbGw9IiNGRjg2MUMiLz4KPC9nPgo8ZyBmaWx0ZXI9InVybCgjZmlsdGVyMV9pXzIyNjBfMjIxNCkiPgo8cGF0aCBkPSJNNDcuMDQzOSAxNy40NzUxQzUwLjI5MzEgMTcuNDc1MiA1Mi45NjU0IDE5LjkyNDcgNTMuMzI1MiAyMy4wNzY3TDUzLjQyNzcgMjMuOTYxNEM1My41MTY3IDI0Ljg1MTMgNTMuNTYyNSAyNS43NTQyIDUzLjU2MjUgMjYuNjY3NUM1My41NjI0IDQxLjUxNSA0MS41MjMzIDUzLjU1MTEgMjYuNjcyOSA1My41NTEzQzE0LjY4ODUgNTMuNTUxMiA0LjUzNTQ0IDQ1LjcxMjggMS4wNjI1IDM0Ljg4NDNWMzQuODgzM0MwLjk0MzUwOCAzNC41MjQxIDAuODI4MTU1IDMzLjg1NjIgMC44MjgxMjUgMzMuNDgxQzAuODI4MTUxIDMxLjExMDcgMi43NTA0NyAyOS4xODkgNS4xMjEwOSAyOS4xODlDNS44MTU4IDI5LjE4OTEgNi40ODU1MyAyOS4zNzA3IDcuMDYzNDggMjkuNjYxNkg3LjA2NDQ1QzEwLjcwMzYgMzEuNTMyOSAxNC45NTg0IDMyLjY1NDggMTkuMzMxMSAzMi42NTQ4QzI4LjUzNDcgMzIuNjU0NyAzNi42NDYyIDI3Ljk3NzQgNDEuNDE2IDIwLjg2OTZDNDEuNTI3IDIwLjcwNDIgNDEuNTY4OCAyMC42MTg5IDQxLjY4NDYgMjAuNDM4QzQyLjgwMzggMTguNjU4OSA0NC43ODU5IDE3LjQ3NTMgNDcuMDQzOSAxNy40NzUxWiIgZmlsbD0iIzYxM0VFOSIvPgo8L2c+CjxnIGZpbHRlcj0idXJsKCNmaWx0ZXIyX2lfMjI2MF8yMjE0KSI+CjxjaXJjbGUgY3g9IjI2Ljc1MzMiIGN5PSIyNi43NTAzIiByPSIxNi41MzQ1IiBmaWxsPSIjRTA2RUI1Ii8+CjwvZz4KPGcgZmlsdGVyPSJ1cmwoI2ZpbHRlcjNfaV8yMjYwXzIyMTQpIj4KPHBhdGggZD0iTTQ3LjA0MzkgMTcuNDc1MUM1MC4yOTMxIDE3LjQ3NTIgNTIuOTY1NCAxOS45MjQ3IDUzLjMyNTIgMjMuMDc2N0w1My40Mjc3IDIzLjk2MTRDNTMuNTE2NyAyNC44NTEzIDUzLjU2MjUgMjUuNzU0MiA1My41NjI1IDI2LjY2NzVDNTMuNTYyNCA0MS41MTUgNDEuNTIzMyA1My41NTExIDI2LjY3MjkgNTMuNTUxM0MxNC42ODg1IDUzLjU1MTIgNC41MzU0NCA0NS43MTI4IDEuMDYyNSAzNC44ODQzVjM0Ljg4MzNDMC45NDM1MDggMzQuNTI0MSAwLjgyODE1NSAzMy44NTYyIDAuODI4MTI1IDMzLjQ4MUMwLjgyODE1IDMxLjExMDcgMi43NTA0NyAyOS4xODkgNS4xMjEwOSAyOS4xODlDNS44MTU4IDI5LjE4OTEgNi40ODU1MyAyOS4zNzA3IDcuMDYzNDggMjkuNjYxNkg3LjA2NDQ1QzEwLjcwMzYgMzEuNTMyOSAxNC45NTg0IDMyLjY1NDggMTkuMzMxMSAzMi42NTQ4QzI4LjUzNDcgMzIuNjU0NyAzNi42NDYyIDI3Ljk3NzQgNDEuNDE2IDIwLjg2OTZDNDEuNTI3IDIwLjcwNDIgNDEuNTY4OCAyMC42MTg5IDQxLjY4NDYgMjAuNDM4QzQyLjgwMzggMTguNjU4OSA0NC43ODU5IDE3LjQ3NTMgNDcuMDQzOSAxNy40NzUxWiIgZmlsbD0iIzYxM0VFOSIgZmlsbC1vcGFjaXR5PSIwLjc5Ii8+CjwvZz4KPGRlZnM+CjxmaWx0ZXIgaWQ9ImZpbHRlcjBfaV8yMjYwXzIyMTQiIHg9IjAiIHk9IjAiIHdpZHRoPSI1My41IiBoZWlnaHQ9IjUzLjUwMjkiIGZpbHRlclVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgY29sb3ItaW50ZXJwb2xhdGlvbi1maWx0ZXJzPSJzUkdCIj4KPGZlRmxvb2QgZmxvb2Qtb3BhY2l0eT0iMCIgcmVzdWx0PSJCYWNrZ3JvdW5kSW1hZ2VGaXgiLz4KPGZlQmxlbmQgbW9kZT0ibm9ybWFsIiBpbj0iU291cmNlR3JhcGhpYyIgaW4yPSJCYWNrZ3JvdW5kSW1hZ2VGaXgiIHJlc3VsdD0ic2hhcGUiLz4KPGZlQ29sb3JNYXRyaXggaW49IlNvdXJjZUFscGhhIiB0eXBlPSJtYXRyaXgiIHZhbHVlcz0iMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMTI3IDAiIHJlc3VsdD0iaGFyZEFscGhhIi8+CjxmZU1vcnBob2xvZ3kgcmFkaXVzPSI0LjM5NjU4IiBvcGVyYXRvcj0iZXJvZGUiIGluPSJTb3VyY2VBbHBoYSIgcmVzdWx0PSJlZmZlY3QxX2lubmVyU2hhZG93XzIyNjBfMjIxNCIvPgo8ZmVPZmZzZXQvPgo8ZmVHYXVzc2lhbkJsdXIgc3RkRGV2aWF0aW9uPSIzLjU4MDA3Ii8+CjxmZUNvbXBvc2l0ZSBpbjI9ImhhcmRBbHBoYSIgb3BlcmF0b3I9ImFyaXRobWV0aWMiIGsyPSItMSIgazM9IjEiLz4KPGZlQ29sb3JNYXRyaXggdHlwZT0ibWF0cml4IiB2YWx1ZXM9IjAgMCAwIDAgMSAwIDAgMCAwIDAuNzcwNzQgMCAwIDAgMCAwLjU2OTkwMSAwIDAgMCAxIDAiLz4KPGZlQmxlbmQgbW9kZT0ibm9ybWFsIiBpbjI9InNoYXBlIiByZXN1bHQ9ImVmZmVjdDFfaW5uZXJTaGFkb3dfMjI2MF8yMjE0Ii8+CjwvZmlsdGVyPgo8ZmlsdGVyIGlkPSJmaWx0ZXIxX2lfMjI2MF8yMjE0IiB4PSIwLjgyODEyNSIgeT0iMTcuNDc1MSIgd2lkdGg9IjUyLjczNDQiIGhlaWdodD0iMzYuMDc2MiIgZmlsdGVyVW5pdHM9InVzZXJTcGFjZU9uVXNlIiBjb2xvci1pbnRlcnBvbGF0aW9uLWZpbHRlcnM9InNSR0IiPgo8ZmVGbG9vZCBmbG9vZC1vcGFjaXR5PSIwIiByZXN1bHQ9IkJhY2tncm91bmRJbWFnZUZpeCIvPgo8ZmVCbGVuZCBtb2RlPSJub3JtYWwiIGluPSJTb3VyY2VHcmFwaGljIiBpbjI9IkJhY2tncm91bmRJbWFnZUZpeCIgcmVzdWx0PSJzaGFwZSIvPgo8ZmVDb2xvck1hdHJpeCBpbj0iU291cmNlQWxwaGEiIHR5cGU9Im1hdHJpeCIgdmFsdWVzPSIwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAxMjcgMCIgcmVzdWx0PSJoYXJkQWxwaGEiLz4KPGZlT2Zmc2V0Lz4KPGZlR2F1c3NpYW5CbHVyIHN0ZERldmlhdGlvbj0iMTQuNDQ1OSIvPgo8ZmVDb21wb3NpdGUgaW4yPSJoYXJkQWxwaGEiIG9wZXJhdG9yPSJhcml0aG1ldGljIiBrMj0iLTEiIGszPSIxIi8+CjxmZUNvbG9yTWF0cml4IHR5cGU9Im1hdHJpeCIgdmFsdWVzPSIwIDAgMCAwIDAuODE2OTkxIDAgMCAwIDAgMC43Nzk2NzggMCAwIDAgMCAxIDAgMCAwIDEgMCIvPgo8ZmVCbGVuZCBtb2RlPSJub3JtYWwiIGluMj0ic2hhcGUiIHJlc3VsdD0iZWZmZWN0MV9pbm5lclNoYWRvd18yMjYwXzIyMTQiLz4KPC9maWx0ZXI+CjxmaWx0ZXIgaWQ9ImZpbHRlcjJfaV8yMjYwXzIyMTQiIHg9IjEwLjIxODgiIHk9IjEwLjIxNTgiIHdpZHRoPSIzMy4wNzAzIiBoZWlnaHQ9IjMzLjA2ODgiIGZpbHRlclVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgY29sb3ItaW50ZXJwb2xhdGlvbi1maWx0ZXJzPSJzUkdCIj4KPGZlRmxvb2QgZmxvb2Qtb3BhY2l0eT0iMCIgcmVzdWx0PSJCYWNrZ3JvdW5kSW1hZ2VGaXgiLz4KPGZlQmxlbmQgbW9kZT0ibm9ybWFsIiBpbj0iU291cmNlR3JhcGhpYyIgaW4yPSJCYWNrZ3JvdW5kSW1hZ2VGaXgiIHJlc3VsdD0ic2hhcGUiLz4KPGZlQ29sb3JNYXRyaXggaW49IlNvdXJjZUFscGhhIiB0eXBlPSJtYXRyaXgiIHZhbHVlcz0iMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMTI3IDAiIHJlc3VsdD0iaGFyZEFscGhhIi8+CjxmZU1vcnBob2xvZ3kgcmFkaXVzPSI1LjY1Mjc0IiBvcGVyYXRvcj0iZXJvZGUiIGluPSJTb3VyY2VBbHBoYSIgcmVzdWx0PSJlZmZlY3QxX2lubmVyU2hhZG93XzIyNjBfMjIxNCIvPgo8ZmVPZmZzZXQvPgo8ZmVHYXVzc2lhbkJsdXIgc3RkRGV2aWF0aW9uPSI1LjI0NDQ5Ii8+CjxmZUNvbXBvc2l0ZSBpbjI9ImhhcmRBbHBoYSIgb3BlcmF0b3I9ImFyaXRobWV0aWMiIGsyPSItMSIgazM9IjEiLz4KPGZlQ29sb3JNYXRyaXggdHlwZT0ibWF0cml4IiB2YWx1ZXM9IjAgMCAwIDAgMC45NDkwMiAwIDAgMCAwIDAuNzY0NzA2IDAgMCAwIDAgMC45MzcyNTUgMCAwIDAgMSAwIi8+CjxmZUJsZW5kIG1vZGU9Im5vcm1hbCIgaW4yPSJzaGFwZSIgcmVzdWx0PSJlZmZlY3QxX2lubmVyU2hhZG93XzIyNjBfMjIxNCIvPgo8L2ZpbHRlcj4KPGZpbHRlciBpZD0iZmlsdGVyM19pXzIyNjBfMjIxNCIgeD0iMC44MjgxMjUiIHk9IjE3LjQ3NTEiIHdpZHRoPSI1Mi43MzQ0IiBoZWlnaHQ9IjM2LjA3NjIiIGZpbHRlclVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgY29sb3ItaW50ZXJwb2xhdGlvbi1maWx0ZXJzPSJzUkdCIj4KPGZlRmxvb2QgZmxvb2Qtb3BhY2l0eT0iMCIgcmVzdWx0PSJCYWNrZ3JvdW5kSW1hZ2VGaXgiLz4KPGZlQmxlbmQgbW9kZT0ibm9ybWFsIiBpbj0iU291cmNlR3JhcGhpYyIgaW4yPSJCYWNrZ3JvdW5kSW1hZ2VGaXgiIHJlc3VsdD0ic2hhcGUiLz4KPGZlQ29sb3JNYXRyaXggaW49IlNvdXJjZUFscGhhIiB0eXBlPSJtYXRyaXgiIHZhbHVlcz0iMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMTI3IDAiIHJlc3VsdD0iaGFyZEFscGhhIi8+CjxmZU9mZnNldC8+CjxmZUdhdXNzaWFuQmx1ciBzdGREZXZpYXRpb249IjMuNzk5OSIvPgo8ZmVDb21wb3NpdGUgaW4yPSJoYXJkQWxwaGEiIG9wZXJhdG9yPSJhcml0aG1ldGljIiBrMj0iLTEiIGszPSIxIi8+CjxmZUNvbG9yTWF0cml4IHR5cGU9Im1hdHJpeCIgdmFsdWVzPSIwIDAgMCAwIDAuNjk0NzQ4IDAgMCAwIDAgMC42MzI1MTMgMCAwIDAgMCAxIDAgMCAwIDEgMCIvPgo8ZmVCbGVuZCBtb2RlPSJub3JtYWwiIGluMj0ic2hhcGUiIHJlc3VsdD0iZWZmZWN0MV9pbm5lclNoYWRvd18yMjYwXzIyMTQiLz4KPC9maWx0ZXI+CjwvZGVmcz4KPC9zdmc+Cg=="/><span class="workspace-status-text">AGM is monitoring the growth objective</span><span class="workspace-live-dot" aria-hidden="true"></span></div></div>
 </div></div><div class="demo-footer"><span><b>Illustrative workflow</b> · No external actions performed</span><span><button type="button" id="motion-play">Play demo</button> <button type="button" id="motion-replay">Replay ↻</button></span></div></section>
-<section class="section positioning reveal" id="approach"><div class="section-intro"><span class="kicker">WHY AGM</span><h2>Doing more isn't enough.<br/>Do the <em>right things.</em></h2><p>AI can help you execute almost anything. But growing a business means choosing which objectives, strategies and actions are worth pursuing.</p></div><div class="comparison why-comparison">
+<section class="section positioning reveal" id="approach"><div class="section-intro"><span class="kicker">WHY AGM</span><h2>Doing more isn't enough.<br/>Do the <em>right things.</em></h2><p><span class="desktop-copy">AI can help you execute almost anything. But growing a business means choosing which objectives, strategies and actions are worth pursuing.</span><span class="phone-copy">Choose the right objective before taking action.</span></p></div><div class="comparison why-comparison">
 <article class="comparison-card plain why-card">
 <div class="why-card-top"><span class="why-badge"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" viewbox="0 0 24 24"><path d="m13 2-9 12h7l-1 8 10-12h-7z"></path></svg> Common AI approach</span><span class="why-card-index">01</span></div>
 <h3>“How do we get 100 customers?”</h3>
@@ -958,11 +1271,11 @@ if (productDemo && 'IntersectionObserver' in window &&
 <div class="why-outcome"><span aria-hidden="true" class="why-outcome-icon">✓</span><div><span>Starting point</span><b>Validate what to achieve before deciding how.</b></div></div>
 </article>
 </div><p class="why-takeaway">Good execution cannot compensate for the wrong objective.</p><p class="why-qualification">Illustrative comparison: other AI agents can also challenge objectives. AGM is designed to make objective validation a core part of growth management.</p></section>
-<section aria-labelledby="autonomy-title" class="section autonomy-section reveal" id="autonomy">
+<div class="manager-transition-stage"><section aria-labelledby="autonomy-title" class="section autonomy-section reveal" id="autonomy">
 <div class="autonomy-copy">
 <span class="kicker">AUTONOMY, WITH YOU IN CONTROL</span>
 <h2 id="autonomy-title">Set the direction.<br/>AGM drives the work.</h2>
-<p>Instead of prompting every task, set your growth objective and let AGM help determine the next steps, assess outcomes and keep the work moving. You guide the direction and approve external actions.</p>
+<p><span class="desktop-copy">Instead of prompting every task, set your growth objective and let AGM help determine the next steps, assess outcomes and keep the work moving. You guide the direction and approve external actions.</span><span class="phone-copy">Set your objective. AGM manages the next steps. You approve external actions.</span></p>
 <ul class="autonomy-points">
 <li><span class="autonomy-icon"><svg aria-hidden="true" class="lucide lucide-target" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg></span><b>Define objectives, not every task.</b></li>
 <li><span class="autonomy-icon"><svg aria-hidden="true" class="lucide lucide-refresh-cw" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"></path><path d="M21 3v5h-5"></path><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"></path><path d="M8 16H3v5"></path></svg></span><b>Continuous growth management.</b></li>
@@ -974,15 +1287,15 @@ if (productDemo && 'IntersectionObserver' in window &&
 <figcaption>You set things in motion. You stay in control.</figcaption>
 </figure>
 </section>
-<section class="section capabilities reveal" id="capabilities"><div class="section-head"><div><span class="kicker">A MANAGER, NOT JUST AN AGENT</span><h2>Growth intelligence.<br/><em>Built in.</em></h2></div><p>A focused system for the growth decisions founders face every day, not another general-purpose agent to configure.</p></div><div class="bento editorial-grid">
-<article class="feature knowledge"><div class="feature-copy"><span class="feature-index">01 / KNOWLEDGE</span><h3>Growth expertise built in.</h3><p>Structured GTM methods and business context inform the choice of strategy, with room for creative thinking.</p></div><div class="editorial-surface library-surface"><div class="surface-head"><span>Growth knowledge</span><small>Illustrative library</small></div><div class="library-row"><span class="book-mark amber">01</span><div><b>Customer discovery</b><small>Demand validation · Early stage</small></div><span class="row-end">↗</span></div><div class="library-row"><span class="book-mark violet">02</span><div><b>Positioning &amp; messaging</b><small>Market context · Differentiation</small></div><span class="row-end">↗</span></div><div class="library-row"><span class="book-mark sage">03</span><div><b>Channel selection</b><small>Acquisition · Applicability</small></div><span class="row-end">↗</span></div></div></article>
-<article class="feature autonomy"><div class="feature-copy"><span class="feature-index">02 / HUMAN + AI</span><h3>Autonomy, with you in control.</h3><p>AGM is designed to recommend actions, explain its reasoning and involve you where decisions or approvals matter.</p></div><div class="editorial-surface review-surface"><div class="surface-head"><span><img alt="" height="22" src="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTQiIGhlaWdodD0iNTQiIHZpZXdCb3g9IjAgMCA1NCA1NCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGcgZmlsdGVyPSJ1cmwoI2ZpbHRlcjBfaV8yMjYwXzIyMTQpIj4KPGNpcmNsZSBjeD0iMjYuNzUxNiIgY3k9IjI2Ljc1MTYiIHI9IjI2Ljc1MTYiIGZpbGw9IiNGRjg2MUMiLz4KPC9nPgo8ZyBmaWx0ZXI9InVybCgjZmlsdGVyMV9pXzIyNjBfMjIxNCkiPgo8cGF0aCBkPSJNNDcuMDQzOSAxNy40NzUxQzUwLjI5MzEgMTcuNDc1MiA1Mi45NjU0IDE5LjkyNDcgNTMuMzI1MiAyMy4wNzY3TDUzLjQyNzcgMjMuOTYxNEM1My41MTY3IDI0Ljg1MTMgNTMuNTYyNSAyNS43NTQyIDUzLjU2MjUgMjYuNjY3NUM1My41NjI0IDQxLjUxNSA0MS41MjMzIDUzLjU1MTEgMjYuNjcyOSA1My41NTEzQzE0LjY4ODUgNTMuNTUxMiA0LjUzNTQ0IDQ1LjcxMjggMS4wNjI1IDM0Ljg4NDNWMzQuODgzM0MwLjk0MzUwOCAzNC41MjQxIDAuODI4MTU1IDMzLjg1NjIgMC44MjgxMjUgMzMuNDgxQzAuODI4MTUxIDMxLjExMDcgMi43NTA0NyAyOS4xODkgNS4xMjEwOSAyOS4xODlDNS44MTU4IDI5LjE4OTEgNi40ODU1MyAyOS4zNzA3IDcuMDYzNDggMjkuNjYxNkg3LjA2NDQ1QzEwLjcwMzYgMzEuNTMyOSAxNC45NTg0IDMyLjY1NDggMTkuMzMxMSAzMi42NTQ4QzI4LjUzNDcgMzIuNjU0NyAzNi42NDYyIDI3Ljk3NzQgNDEuNDE2IDIwLjg2OTZDNDEuNTI3IDIwLjcwNDIgNDEuNTY4OCAyMC42MTg5IDQxLjY4NDYgMjAuNDM4QzQyLjgwMzggMTguNjU4OSA0NC43ODU5IDE3LjQ3NTMgNDcuMDQzOSAxNy40NzUxWiIgZmlsbD0iIzYxM0VFOSIvPgo8L2c+CjxnIGZpbHRlcj0idXJsKCNmaWx0ZXIyX2lfMjI2MF8yMjE0KSI+CjxjaXJjbGUgY3g9IjI2Ljc1MzMiIGN5PSIyNi43NTAzIiByPSIxNi41MzQ1IiBmaWxsPSIjRTA2RUI1Ii8+CjwvZz4KPGcgZmlsdGVyPSJ1cmwoI2ZpbHRlcjNfaV8yMjYwXzIyMTQpIj4KPHBhdGggZD0iTTQ3LjA0MzkgMTcuNDc1MUM1MC4yOTMxIDE3LjQ3NTIgNTIuOTY1NCAxOS45MjQ3IDUzLjMyNTIgMjMuMDc2N0w1My40Mjc3IDIzLjk2MTRDNTMuNTE2NyAyNC44NTEzIDUzLjU2MjUgMjUuNzU0MiA1My41NjI1IDI2LjY2NzVDNTMuNTYyNCA0MS41MTUgNDEuNTIzMyA1My41NTExIDI2LjY3MjkgNTMuNTUxM0MxNC42ODg1IDUzLjU1MTIgNC41MzU0NCA0NS43MTI4IDEuMDYyNSAzNC44ODQzVjM0Ljg4MzNDMC45NDM1MDggMzQuNTI0MSAwLjgyODE1NSAzMy44NTYyIDAuODI4MTI1IDMzLjQ4MUMwLjgyODE1IDMxLjExMDcgMi43NTA0NyAyOS4xODkgNS4xMjEwOSAyOS4xODlDNS44MTU4IDI5LjE4OTEgNi40ODU1MyAyOS4zNzA3IDcuMDYzNDggMjkuNjYxNkg3LjA2NDQ1QzEwLjcwMzYgMzEuNTMyOSAxNC45NTg0IDMyLjY1NDggMTkuMzMxMSAzMi42NTQ4QzI4LjUzNDcgMzIuNjU0NyAzNi42NDYyIDI3Ljk3NzQgNDEuNDE2IDIwLjg2OTZDNDEuNTI3IDIwLjcwNDIgNDEuNTY4OCAyMC42MTg5IDQxLjY4NDYgMjAuNDM4QzQyLjgwMzggMTguNjU4OSA0NC43ODU5IDE3LjQ3NTMgNDcuMDQzOSAxNy40NzUxWiIgZmlsbD0iIzYxM0VFOSIgZmlsbC1vcGFjaXR5PSIwLjc5Ii8+CjwvZz4KPGRlZnM+CjxmaWx0ZXIgaWQ9ImZpbHRlcjBfaV8yMjYwXzIyMTQiIHg9IjAiIHk9IjAiIHdpZHRoPSI1My41IiBoZWlnaHQ9IjUzLjUwMjkiIGZpbHRlclVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgY29sb3ItaW50ZXJwb2xhdGlvbi1maWx0ZXJzPSJzUkdCIj4KPGZlRmxvb2QgZmxvb2Qtb3BhY2l0eT0iMCIgcmVzdWx0PSJCYWNrZ3JvdW5kSW1hZ2VGaXgiLz4KPGZlQmxlbmQgbW9kZT0ibm9ybWFsIiBpbj0iU291cmNlR3JhcGhpYyIgaW4yPSJCYWNrZ3JvdW5kSW1hZ2VGaXgiIHJlc3VsdD0ic2hhcGUiLz4KPGZlQ29sb3JNYXRyaXggaW49IlNvdXJjZUFscGhhIiB0eXBlPSJtYXRyaXgiIHZhbHVlcz0iMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMTI3IDAiIHJlc3VsdD0iaGFyZEFscGhhIi8+CjxmZU1vcnBob2xvZ3kgcmFkaXVzPSI0LjM5NjU4IiBvcGVyYXRvcj0iZXJvZGUiIGluPSJTb3VyY2VBbHBoYSIgcmVzdWx0PSJlZmZlY3QxX2lubmVyU2hhZG93XzIyNjBfMjIxNCIvPgo8ZmVPZmZzZXQvPgo8ZmVHYXVzc2lhbkJsdXIgc3RkRGV2aWF0aW9uPSIzLjU4MDA3Ii8+CjxmZUNvbXBvc2l0ZSBpbjI9ImhhcmRBbHBoYSIgb3BlcmF0b3I9ImFyaXRobWV0aWMiIGsyPSItMSIgazM9IjEiLz4KPGZlQ29sb3JNYXRyaXggdHlwZT0ibWF0cml4IiB2YWx1ZXM9IjAgMCAwIDAgMSAwIDAgMCAwIDAuNzcwNzQgMCAwIDAgMCAwLjU2OTkwMSAwIDAgMCAxIDAiLz4KPGZlQmxlbmQgbW9kZT0ibm9ybWFsIiBpbjI9InNoYXBlIiByZXN1bHQ9ImVmZmVjdDFfaW5uZXJTaGFkb3dfMjI2MF8yMjE0Ii8+CjwvZmlsdGVyPgo8ZmlsdGVyIGlkPSJmaWx0ZXIxX2lfMjI2MF8yMjE0IiB4PSIwLjgyODEyNSIgeT0iMTcuNDc1MSIgd2lkdGg9IjUyLjczNDQiIGhlaWdodD0iMzYuMDc2MiIgZmlsdGVyVW5pdHM9InVzZXJTcGFjZU9uVXNlIiBjb2xvci1pbnRlcnBvbGF0aW9uLWZpbHRlcnM9InNSR0IiPgo8ZmVGbG9vZCBmbG9vZC1vcGFjaXR5PSIwIiByZXN1bHQ9IkJhY2tncm91bmRJbWFnZUZpeCIvPgo8ZmVCbGVuZCBtb2RlPSJub3JtYWwiIGluPSJTb3VyY2VHcmFwaGljIiBpbjI9IkJhY2tncm91bmRJbWFnZUZpeCIgcmVzdWx0PSJzaGFwZSIvPgo8ZmVDb2xvck1hdHJpeCBpbj0iU291cmNlQWxwaGEiIHR5cGU9Im1hdHJpeCIgdmFsdWVzPSIwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAxMjcgMCIgcmVzdWx0PSJoYXJkQWxwaGEiLz4KPGZlT2Zmc2V0Lz4KPGZlR2F1c3NpYW5CbHVyIHN0ZERldmlhdGlvbj0iMTQuNDQ1OSIvPgo8ZmVDb21wb3NpdGUgaW4yPSJoYXJkQWxwaGEiIG9wZXJhdG9yPSJhcml0aG1ldGljIiBrMj0iLTEiIGszPSIxIi8+CjxmZUNvbG9yTWF0cml4IHR5cGU9Im1hdHJpeCIgdmFsdWVzPSIwIDAgMCAwIDAuODE2OTkxIDAgMCAwIDAgMC43Nzk2NzggMCAwIDAgMCAxIDAgMCAwIDEgMCIvPgo8ZmVCbGVuZCBtb2RlPSJub3JtYWwiIGluMj0ic2hhcGUiIHJlc3VsdD0iZWZmZWN0MV9pbm5lclNoYWRvd18yMjYwXzIyMTQiLz4KPC9maWx0ZXI+CjxmaWx0ZXIgaWQ9ImZpbHRlcjJfaV8yMjYwXzIyMTQiIHg9IjEwLjIxODgiIHk9IjEwLjIxNTgiIHdpZHRoPSIzMy4wNzAzIiBoZWlnaHQ9IjMzLjA2ODgiIGZpbHRlclVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgY29sb3ItaW50ZXJwb2xhdGlvbi1maWx0ZXJzPSJzUkdCIj4KPGZlRmxvb2QgZmxvb2Qtb3BhY2l0eT0iMCIgcmVzdWx0PSJCYWNrZ3JvdW5kSW1hZ2VGaXgiLz4KPGZlQmxlbmQgbW9kZT0ibm9ybWFsIiBpbj0iU291cmNlR3JhcGhpYyIgaW4yPSJCYWNrZ3JvdW5kSW1hZ2VGaXgiIHJlc3VsdD0ic2hhcGUiLz4KPGZlQ29sb3JNYXRyaXggaW49IlNvdXJjZUFscGhhIiB0eXBlPSJtYXRyaXgiIHZhbHVlcz0iMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMTI3IDAiIHJlc3VsdD0iaGFyZEFscGhhIi8+CjxmZU1vcnBob2xvZ3kgcmFkaXVzPSI1LjY1Mjc0IiBvcGVyYXRvcj0iZXJvZGUiIGluPSJTb3VyY2VBbHBoYSIgcmVzdWx0PSJlZmZlY3QxX2lubmVyU2hhZG93XzIyNjBfMjIxNCIvPgo8ZmVPZmZzZXQvPgo8ZmVHYXVzc2lhbkJsdXIgc3RkRGV2aWF0aW9uPSI1LjI0NDQ5Ii8+CjxmZUNvbXBvc2l0ZSBpbjI9ImhhcmRBbHBoYSIgb3BlcmF0b3I9ImFyaXRobWV0aWMiIGsyPSItMSIgazM9IjEiLz4KPGZlQ29sb3JNYXRyaXggdHlwZT0ibWF0cml4IiB2YWx1ZXM9IjAgMCAwIDAgMC45NDkwMiAwIDAgMCAwIDAuNzY0NzA2IDAgMCAwIDAgMC45MzcyNTUgMCAwIDAgMSAwIi8+CjxmZUJsZW5kIG1vZGU9Im5vcm1hbCIgaW4yPSJzaGFwZSIgcmVzdWx0PSJlZmZlY3QxX2lubmVyU2hhZG93XzIyNjBfMjIxNCIvPgo8L2ZpbHRlcj4KPGZpbHRlciBpZD0iZmlsdGVyM19pXzIyNjBfMjIxNCIgeD0iMC44MjgxMjUiIHk9IjE3LjQ3NTEiIHdpZHRoPSI1Mi43MzQ0IiBoZWlnaHQ9IjM2LjA3NjIiIGZpbHRlclVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgY29sb3ItaW50ZXJwb2xhdGlvbi1maWx0ZXJzPSJzUkdCIj4KPGZlRmxvb2QgZmxvb2Qtb3BhY2l0eT0iMCIgcmVzdWx0PSJCYWNrZ3JvdW5kSW1hZ2VGaXgiLz4KPGZlQmxlbmQgbW9kZT0ibm9ybWFsIiBpbj0iU291cmNlR3JhcGhpYyIgaW4yPSJCYWNrZ3JvdW5kSW1hZ2VGaXgiIHJlc3VsdD0ic2hhcGUiLz4KPGZlQ29sb3JNYXRyaXggaW49IlNvdXJjZUFscGhhIiB0eXBlPSJtYXRyaXgiIHZhbHVlcz0iMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMTI3IDAiIHJlc3VsdD0iaGFyZEFscGhhIi8+CjxmZU9mZnNldC8+CjxmZUdhdXNzaWFuQmx1ciBzdGREZXZpYXRpb249IjMuNzk5OSIvPgo8ZmVDb21wb3NpdGUgaW4yPSJoYXJkQWxwaGEiIG9wZXJhdG9yPSJhcml0aG1ldGljIiBrMj0iLTEiIGszPSIxIi8+CjxmZUNvbG9yTWF0cml4IHR5cGU9Im1hdHJpeCIgdmFsdWVzPSIwIDAgMCAwIDAuNjk0NzQ4IDAgMCAwIDAgMC42MzI1MTMgMCAwIDAgMCAxIDAgMCAwIDEgMCIvPgo8ZmVCbGVuZCBtb2RlPSJub3JtYWwiIGluMj0ic2hhcGUiIHJlc3VsdD0iZWZmZWN0MV9pbm5lclNoYWRvd18yMjYwXzIyMTQiLz4KPC9maWx0ZXI+CjwvZGVmcz4KPC9zdmc+Cg==" width="22"/> AGM recommendation</span><small class="pending-label">Awaiting review</small></div><div class="review-body"><small>PROPOSED OBJECTIVE</small><b>Validate customer demand</b><p>Speak with five relevant design partners before scaling acquisition.</p><div class="review-reason"><span>Why now?</span> Demand evidence is still limited.</div><div aria-label="Illustrative controls, not interactive" class="review-controls"><span>Review details</span><span>Approve proposal</span></div></div></div></article>
-<article class="feature evidence"><div class="feature-copy"><span class="feature-index">03 / CONTINUOUS LEARNING</span><h3>Every outcome informs the next move.</h3><p>Track what happened, evaluate the evidence and refine the next growth recommendation.</p></div><div class="editorial-surface evidence-surface"><div class="surface-head"><span>Discovery activity</span><small>Example evidence</small></div><div class="activity-row"><span class="activity-dot done">✓</span><div><b>Founder reports two conversations</b><small>Reported outcome</small></div></div><div class="activity-row"><span class="activity-dot done">✓</span><div><b>AGM identifies a validation gap</b><small>Evidence evaluation</small></div></div><div class="activity-row next"><span class="activity-dot">↗</span><div><b>Recommend the next interview</b><small>Next proposed action</small></div></div></div></article>
-<article class="feature models"><div class="feature-copy"><span class="feature-index">04 / INTELLIGENCE</span><h3>The right intelligence for the task.</h3><p>A multi-model design intended to balance quality, cost and speed as the work changes.</p></div><div class="editorial-surface routing-surface"><div class="surface-head"><span>Intelligence selection</span><small>Design concept</small></div><div class="routing-row"><div><b>Strategic reasoning</b><small>Complex growth decisions</small></div><span>Depth</span></div><div class="routing-row"><div><b>Research &amp; synthesis</b><small>Gather and organize context</small></div><span>Coverage</span></div><div class="routing-row"><div><b>Routine analysis</b><small>Structured, repeatable work</small></div><span>Efficiency</span></div></div></article>
+<section class="section capabilities reveal" id="capabilities"><canvas id="manager-pixel-edge" aria-hidden="true"></canvas><div class="section-head"><div><span class="kicker">A MANAGER, NOT JUST AN AGENT</span><h2>Growth intelligence.<br/><em>Built in.</em></h2></div><p><span class="desktop-copy">A focused system for the growth decisions founders face every day, not another general-purpose agent to configure.</span><span class="phone-copy">Built for growth, not endless prompting.</span></p></div><span class="phone-copy swipe-hint">Swipe to explore →</span><div class="bento editorial-grid">
+<article class="feature knowledge"><div class="feature-copy"><span class="feature-index">01 / KNOWLEDGE</span><h3>Growth expertise built in.</h3><p><span class="desktop-copy">Structured GTM methods and business context inform the choice of strategy, with room for creative thinking.</span><span class="phone-copy">GTM expertise informs your next move.</span></p></div><div class="editorial-surface library-surface"><div class="surface-head"><span>Growth knowledge</span><small>Illustrative library</small></div><div class="library-row"><span class="book-mark amber">01</span><div><b>Customer discovery</b><small>Demand validation · Early stage</small></div><span class="row-end">↗</span></div><div class="library-row"><span class="book-mark violet">02</span><div><b>Positioning &amp; messaging</b><small>Market context · Differentiation</small></div><span class="row-end">↗</span></div><div class="library-row"><span class="book-mark sage">03</span><div><b>Channel selection</b><small>Acquisition · Applicability</small></div><span class="row-end">↗</span></div></div></article>
+<article class="feature autonomy"><div class="feature-copy"><span class="feature-index">02 / HUMAN + AI</span><h3>Autonomy, with you in control.</h3><p><span class="desktop-copy">AGM is designed to recommend actions, explain its reasoning and involve you where decisions or approvals matter.</span><span class="phone-copy">Review recommendations and stay in control.</span></p></div><div class="editorial-surface review-surface"><div class="surface-head"><span><img alt="" height="22" src="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTQiIGhlaWdodD0iNTQiIHZpZXdCb3g9IjAgMCA1NCA1NCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGcgZmlsdGVyPSJ1cmwoI2ZpbHRlcjBfaV8yMjYwXzIyMTQpIj4KPGNpcmNsZSBjeD0iMjYuNzUxNiIgY3k9IjI2Ljc1MTYiIHI9IjI2Ljc1MTYiIGZpbGw9IiNGRjg2MUMiLz4KPC9nPgo8ZyBmaWx0ZXI9InVybCgjZmlsdGVyMV9pXzIyNjBfMjIxNCkiPgo8cGF0aCBkPSJNNDcuMDQzOSAxNy40NzUxQzUwLjI5MzEgMTcuNDc1MiA1Mi45NjU0IDE5LjkyNDcgNTMuMzI1MiAyMy4wNzY3TDUzLjQyNzcgMjMuOTYxNEM1My41MTY3IDI0Ljg1MTMgNTMuNTYyNSAyNS43NTQyIDUzLjU2MjUgMjYuNjY3NUM1My41NjI0IDQxLjUxNSA0MS41MjMzIDUzLjU1MTEgMjYuNjcyOSA1My41NTEzQzE0LjY4ODUgNTMuNTUxMiA0LjUzNTQ0IDQ1LjcxMjggMS4wNjI1IDM0Ljg4NDNWMzQuODgzM0MwLjk0MzUwOCAzNC41MjQxIDAuODI4MTU1IDMzLjg1NjIgMC44MjgxMjUgMzMuNDgxQzAuODI4MTUxIDMxLjExMDcgMi43NTA0NyAyOS4xODkgNS4xMjEwOSAyOS4xODlDNS44MTU4IDI5LjE4OTEgNi40ODU1MyAyOS4zNzA3IDcuMDYzNDggMjkuNjYxNkg3LjA2NDQ1QzEwLjcwMzYgMzEuNTMyOSAxNC45NTg0IDMyLjY1NDggMTkuMzMxMSAzMi42NTQ4QzI4LjUzNDcgMzIuNjU0NyAzNi42NDYyIDI3Ljk3NzQgNDEuNDE2IDIwLjg2OTZDNDEuNTI3IDIwLjcwNDIgNDEuNTY4OCAyMC42MTg5IDQxLjY4NDYgMjAuNDM4QzQyLjgwMzggMTguNjU4OSA0NC43ODU5IDE3LjQ3NTMgNDcuMDQzOSAxNy40NzUxWiIgZmlsbD0iIzYxM0VFOSIvPgo8L2c+CjxnIGZpbHRlcj0idXJsKCNmaWx0ZXIyX2lfMjI2MF8yMjE0KSI+CjxjaXJjbGUgY3g9IjI2Ljc1MzMiIGN5PSIyNi43NTAzIiByPSIxNi41MzQ1IiBmaWxsPSIjRTA2RUI1Ii8+CjwvZz4KPGcgZmlsdGVyPSJ1cmwoI2ZpbHRlcjNfaV8yMjYwXzIyMTQpIj4KPHBhdGggZD0iTTQ3LjA0MzkgMTcuNDc1MUM1MC4yOTMxIDE3LjQ3NTIgNTIuOTY1NCAxOS45MjQ3IDUzLjMyNTIgMjMuMDc2N0w1My40Mjc3IDIzLjk2MTRDNTMuNTE2NyAyNC44NTEzIDUzLjU2MjUgMjUuNzU0MiA1My41NjI1IDI2LjY2NzVDNTMuNTYyNCA0MS41MTUgNDEuNTIzMyA1My41NTExIDI2LjY3MjkgNTMuNTUxM0MxNC42ODg1IDUzLjU1MTIgNC41MzU0NCA0NS43MTI4IDEuMDYyNSAzNC44ODQzVjM0Ljg4MzNDMC45NDM1MDggMzQuNTI0MSAwLjgyODE1NSAzMy44NTYyIDAuODI4MTI1IDMzLjQ4MUMwLjgyODE1IDMxLjExMDcgMi43NTA0NyAyOS4xODkgNS4xMjEwOSAyOS4xODlDNS44MTU4IDI5LjE4OTEgNi40ODU1MyAyOS4zNzA3IDcuMDYzNDggMjkuNjYxNkg3LjA2NDQ1QzEwLjcwMzYgMzEuNTMyOSAxNC45NTg0IDMyLjY1NDggMTkuMzMxMSAzMi42NTQ4QzI4LjUzNDcgMzIuNjU0NyAzNi42NDYyIDI3Ljk3NzQgNDEuNDE2IDIwLjg2OTZDNDEuNTI3IDIwLjcwNDIgNDEuNTY4OCAyMC42MTg5IDQxLjY4NDYgMjAuNDM4QzQyLjgwMzggMTguNjU4OSA0NC43ODU5IDE3LjQ3NTMgNDcuMDQzOSAxNy40NzUxWiIgZmlsbD0iIzYxM0VFOSIgZmlsbC1vcGFjaXR5PSIwLjc5Ii8+CjwvZz4KPGRlZnM+CjxmaWx0ZXIgaWQ9ImZpbHRlcjBfaV8yMjYwXzIyMTQiIHg9IjAiIHk9IjAiIHdpZHRoPSI1My41IiBoZWlnaHQ9IjUzLjUwMjkiIGZpbHRlclVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgY29sb3ItaW50ZXJwb2xhdGlvbi1maWx0ZXJzPSJzUkdCIj4KPGZlRmxvb2QgZmxvb2Qtb3BhY2l0eT0iMCIgcmVzdWx0PSJCYWNrZ3JvdW5kSW1hZ2VGaXgiLz4KPGZlQmxlbmQgbW9kZT0ibm9ybWFsIiBpbj0iU291cmNlR3JhcGhpYyIgaW4yPSJCYWNrZ3JvdW5kSW1hZ2VGaXgiIHJlc3VsdD0ic2hhcGUiLz4KPGZlQ29sb3JNYXRyaXggaW49IlNvdXJjZUFscGhhIiB0eXBlPSJtYXRyaXgiIHZhbHVlcz0iMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMTI3IDAiIHJlc3VsdD0iaGFyZEFscGhhIi8+CjxmZU1vcnBob2xvZ3kgcmFkaXVzPSI0LjM5NjU4IiBvcGVyYXRvcj0iZXJvZGUiIGluPSJTb3VyY2VBbHBoYSIgcmVzdWx0PSJlZmZlY3QxX2lubmVyU2hhZG93XzIyNjBfMjIxNCIvPgo8ZmVPZmZzZXQvPgo8ZmVHYXVzc2lhbkJsdXIgc3RkRGV2aWF0aW9uPSIzLjU4MDA3Ii8+CjxmZUNvbXBvc2l0ZSBpbjI9ImhhcmRBbHBoYSIgb3BlcmF0b3I9ImFyaXRobWV0aWMiIGsyPSItMSIgazM9IjEiLz4KPGZlQ29sb3JNYXRyaXggdHlwZT0ibWF0cml4IiB2YWx1ZXM9IjAgMCAwIDAgMSAwIDAgMCAwIDAuNzcwNzQgMCAwIDAgMCAwLjU2OTkwMSAwIDAgMCAxIDAiLz4KPGZlQmxlbmQgbW9kZT0ibm9ybWFsIiBpbjI9InNoYXBlIiByZXN1bHQ9ImVmZmVjdDFfaW5uZXJTaGFkb3dfMjI2MF8yMjE0Ii8+CjwvZmlsdGVyPgo8ZmlsdGVyIGlkPSJmaWx0ZXIxX2lfMjI2MF8yMjE0IiB4PSIwLjgyODEyNSIgeT0iMTcuNDc1MSIgd2lkdGg9IjUyLjczNDQiIGhlaWdodD0iMzYuMDc2MiIgZmlsdGVyVW5pdHM9InVzZXJTcGFjZU9uVXNlIiBjb2xvci1pbnRlcnBvbGF0aW9uLWZpbHRlcnM9InNSR0IiPgo8ZmVGbG9vZCBmbG9vZC1vcGFjaXR5PSIwIiByZXN1bHQ9IkJhY2tncm91bmRJbWFnZUZpeCIvPgo8ZmVCbGVuZCBtb2RlPSJub3JtYWwiIGluPSJTb3VyY2VHcmFwaGljIiBpbjI9IkJhY2tncm91bmRJbWFnZUZpeCIgcmVzdWx0PSJzaGFwZSIvPgo8ZmVDb2xvck1hdHJpeCBpbj0iU291cmNlQWxwaGEiIHR5cGU9Im1hdHJpeCIgdmFsdWVzPSIwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAxMjcgMCIgcmVzdWx0PSJoYXJkQWxwaGEiLz4KPGZlT2Zmc2V0Lz4KPGZlR2F1c3NpYW5CbHVyIHN0ZERldmlhdGlvbj0iMTQuNDQ1OSIvPgo8ZmVDb21wb3NpdGUgaW4yPSJoYXJkQWxwaGEiIG9wZXJhdG9yPSJhcml0aG1ldGljIiBrMj0iLTEiIGszPSIxIi8+CjxmZUNvbG9yTWF0cml4IHR5cGU9Im1hdHJpeCIgdmFsdWVzPSIwIDAgMCAwIDAuODE2OTkxIDAgMCAwIDAgMC43Nzk2NzggMCAwIDAgMCAxIDAgMCAwIDEgMCIvPgo8ZmVCbGVuZCBtb2RlPSJub3JtYWwiIGluMj0ic2hhcGUiIHJlc3VsdD0iZWZmZWN0MV9pbm5lclNoYWRvd18yMjYwXzIyMTQiLz4KPC9maWx0ZXI+CjxmaWx0ZXIgaWQ9ImZpbHRlcjJfaV8yMjYwXzIyMTQiIHg9IjEwLjIxODgiIHk9IjEwLjIxNTgiIHdpZHRoPSIzMy4wNzAzIiBoZWlnaHQ9IjMzLjA2ODgiIGZpbHRlclVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgY29sb3ItaW50ZXJwb2xhdGlvbi1maWx0ZXJzPSJzUkdCIj4KPGZlRmxvb2QgZmxvb2Qtb3BhY2l0eT0iMCIgcmVzdWx0PSJCYWNrZ3JvdW5kSW1hZ2VGaXgiLz4KPGZlQmxlbmQgbW9kZT0ibm9ybWFsIiBpbj0iU291cmNlR3JhcGhpYyIgaW4yPSJCYWNrZ3JvdW5kSW1hZ2VGaXgiIHJlc3VsdD0ic2hhcGUiLz4KPGZlQ29sb3JNYXRyaXggaW49IlNvdXJjZUFscGhhIiB0eXBlPSJtYXRyaXgiIHZhbHVlcz0iMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMTI3IDAiIHJlc3VsdD0iaGFyZEFscGhhIi8+CjxmZU1vcnBob2xvZ3kgcmFkaXVzPSI1LjY1Mjc0IiBvcGVyYXRvcj0iZXJvZGUiIGluPSJTb3VyY2VBbHBoYSIgcmVzdWx0PSJlZmZlY3QxX2lubmVyU2hhZG93XzIyNjBfMjIxNCIvPgo8ZmVPZmZzZXQvPgo8ZmVHYXVzc2lhbkJsdXIgc3RkRGV2aWF0aW9uPSI1LjI0NDQ5Ii8+CjxmZUNvbXBvc2l0ZSBpbjI9ImhhcmRBbHBoYSIgb3BlcmF0b3I9ImFyaXRobWV0aWMiIGsyPSItMSIgazM9IjEiLz4KPGZlQ29sb3JNYXRyaXggdHlwZT0ibWF0cml4IiB2YWx1ZXM9IjAgMCAwIDAgMC45NDkwMiAwIDAgMCAwIDAuNzY0NzA2IDAgMCAwIDAgMC45MzcyNTUgMCAwIDAgMSAwIi8+CjxmZUJsZW5kIG1vZGU9Im5vcm1hbCIgaW4yPSJzaGFwZSIgcmVzdWx0PSJlZmZlY3QxX2lubmVyU2hhZG93XzIyNjBfMjIxNCIvPgo8L2ZpbHRlcj4KPGZpbHRlciBpZD0iZmlsdGVyM19pXzIyNjBfMjIxNCIgeD0iMC44MjgxMjUiIHk9IjE3LjQ3NTEiIHdpZHRoPSI1Mi43MzQ0IiBoZWlnaHQ9IjM2LjA3NjIiIGZpbHRlclVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgY29sb3ItaW50ZXJwb2xhdGlvbi1maWx0ZXJzPSJzUkdCIj4KPGZlRmxvb2QgZmxvb2Qtb3BhY2l0eT0iMCIgcmVzdWx0PSJCYWNrZ3JvdW5kSW1hZ2VGaXgiLz4KPGZlQmxlbmQgbW9kZT0ibm9ybWFsIiBpbj0iU291cmNlR3JhcGhpYyIgaW4yPSJCYWNrZ3JvdW5kSW1hZ2VGaXgiIHJlc3VsdD0ic2hhcGUiLz4KPGZlQ29sb3JNYXRyaXggaW49IlNvdXJjZUFscGhhIiB0eXBlPSJtYXRyaXgiIHZhbHVlcz0iMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMTI3IDAiIHJlc3VsdD0iaGFyZEFscGhhIi8+CjxmZU9mZnNldC8+CjxmZUdhdXNzaWFuQmx1ciBzdGREZXZpYXRpb249IjMuNzk5OSIvPgo8ZmVDb21wb3NpdGUgaW4yPSJoYXJkQWxwaGEiIG9wZXJhdG9yPSJhcml0aG1ldGljIiBrMj0iLTEiIGszPSIxIi8+CjxmZUNvbG9yTWF0cml4IHR5cGU9Im1hdHJpeCIgdmFsdWVzPSIwIDAgMCAwIDAuNjk0NzQ4IDAgMCAwIDAgMC42MzI1MTMgMCAwIDAgMCAxIDAgMCAwIDEgMCIvPgo8ZmVCbGVuZCBtb2RlPSJub3JtYWwiIGluMj0ic2hhcGUiIHJlc3VsdD0iZWZmZWN0MV9pbm5lclNoYWRvd18yMjYwXzIyMTQiLz4KPC9maWx0ZXI+CjwvZGVmcz4KPC9zdmc+Cg==" width="22"/> AGM recommendation</span><small class="pending-label">Awaiting review</small></div><div class="review-body"><small>PROPOSED OBJECTIVE</small><b>Validate customer demand</b><p>Speak with five relevant design partners before scaling acquisition.</p><div class="review-reason"><span>Why now?</span> Demand evidence is still limited.</div><div aria-label="Illustrative controls, not interactive" class="review-controls"><span>Review details</span><span>Approve proposal</span></div></div></div></article>
+<article class="feature evidence"><div class="feature-copy"><span class="feature-index">03 / CONTINUOUS LEARNING</span><h3>Every outcome informs the next move.</h3><p><span class="desktop-copy">Track what happened, evaluate the evidence and refine the next growth recommendation.</span><span class="phone-copy">Learn from outcomes and adapt.</span></p></div><div class="editorial-surface evidence-surface"><div class="surface-head"><span>Discovery activity</span><small>Example evidence</small></div><div class="activity-row"><span class="activity-dot done">✓</span><div><b>Founder reports two conversations</b><small>Reported outcome</small></div></div><div class="activity-row"><span class="activity-dot done">✓</span><div><b>AGM identifies a validation gap</b><small>Evidence evaluation</small></div></div><div class="activity-row next"><span class="activity-dot">↗</span><div><b>Recommend the next interview</b><small>Next proposed action</small></div></div></div></article>
+<article class="feature models"><div class="feature-copy"><span class="feature-index">04 / INTELLIGENCE</span><h3>The right intelligence for the task.</h3><p><span class="desktop-copy">A multi-model design intended to balance quality, cost and speed as the work changes.</span><span class="phone-copy">Designed to balance quality, cost and speed.</span></p></div><div class="editorial-surface routing-surface"><div class="surface-head"><span>Intelligence selection</span><small>Design concept</small></div><div class="routing-row"><div><b>Strategic reasoning</b><small>Complex growth decisions</small></div><span>Depth</span></div><div class="routing-row"><div><b>Research &amp; synthesis</b><small>Gather and organize context</small></div><span>Coverage</span></div><div class="routing-row"><div><b>Routine analysis</b><small>Structured, repeatable work</small></div><span>Efficiency</span></div></div></article>
 </div></section>
-<section class="section trust reveal"><div><span class="kicker">BUILT WITH FOUNDERS</span><h2>Real businesses.<br/>Real <em>evidence.</em></h2><p>AGM is currently in development and internal validation. Our next step is to work with early-stage businesses to test whether it delivers meaningful growth outcomes with less founder involvement.</p></div><div class="trust-card"><div><span class="trust-number">01</span><div><h3>Transparent product stage</h3><p>Early access is for product validation, not a promise of guaranteed growth.</p></div></div><div><span class="trust-number">02</span><div><h3>Founder-led execution</h3><p>During initial testing, founders manually carry out approved external actions and report the results.</p></div></div><div><span class="trust-number">03</span><div><h3>Evidence over promises</h3><p>We aim to validate decisions and business outcomes before making performance claims.</p></div></div></div></section>
+</div><section class="section trust reveal"><div><span class="kicker">BUILT WITH FOUNDERS</span><h2>Real businesses.<br/>Real <em>evidence.</em></h2><p><span class="desktop-copy">AGM is currently in development and internal validation. Our next step is to work with early-stage businesses to test whether it delivers meaningful growth outcomes with less founder involvement.</span><span class="phone-copy">AGM is in development. Help us validate it with real businesses.</span></p></div><div class="trust-card"><div><span class="trust-number">01</span><div><h3>Transparent product stage</h3><p>Early access is for product validation, not a promise of guaranteed growth.</p></div></div><div><span class="trust-number">02</span><div><h3>Founder-led execution</h3><p>During initial testing, founders manually carry out approved external actions and report the results.</p></div></div><div><span class="trust-number">03</span><div><h3>Evidence over promises</h3><p>We aim to validate decisions and business outcomes before making performance claims.</p></div></div></div></section>
 <section class="section faq reveal" id="faq"><div><span class="kicker">QUESTIONS</span><h2>Before we<br/><em>get started.</em></h2></div><div class="questions"><details><summary>Who is AGM for?</summary><p>Initially, solo founders and small B2B startups with an early working product that are seeking customer validation or their first customers.</p></details><details><summary>Is AGM available today?</summary><p>Not generally. AGM is in development and internal validation. You can express interest in becoming a design partner.</p></details><details><summary>Will AGM send messages or publish content for me?</summary><p>Not during initial testing. AGM prepares recommendations and action content. Founders review, approve and manually perform external actions, then report actual results.</p></details><details><summary>Do I need to configure my own agents?</summary><p>Our goal is to deliver specialized growth management without requiring founders to build their own agent workflows. This is a product design objective, not yet a validated commercial claim.</p></details></div></section>
-<section class="closing reveal" id="early-access"><span class="kicker">EARLY ACCESS / DESIGN PARTNERS</span><h2>Let's find your<br/>next growth opportunity.</h2><p>Building a startup and looking for your first customers? Tell us about your business and what you're trying to achieve.</p><a class="button primary" data-early-access="" href="#early-access">Request early access <svg class="cta-arrow" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M7 7h10v10"/></svg></a><span class="closing-note">No payment required. Early access is subject to availability.</span></section>
+<section class="closing reveal" id="early-access"><span class="kicker">EARLY ACCESS / DESIGN PARTNERS</span><h2>Let's find your<br/>next growth opportunity.</h2><p><span class="desktop-copy">Building a startup and looking for your first customers? Tell us about your business and what you're trying to achieve.</span><span class="phone-copy">Building a startup? Join our early-access programme.</span></p><a class="button primary" data-early-access="" href="#early-access">Request early access <svg class="cta-arrow" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M7 7h10v10"/></svg></a><span class="closing-note">No payment required. Early access is subject to availability.</span></section>
 </main><footer><div class="frame footer"><a aria-label="CaltAI home" href="#top"><img alt="CaltAI" height="28" src="data:image/svg+xml;base64,PHN2ZwogICAgd2lkdGg9IjEwMyIKICAgIGhlaWdodD0iMjQiCiAgICB2aWV3Qm94PSIwIDAgMTAzIDI0IgogICAgZmlsbD0ibm9uZSIKICAgIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICA+CiAgICA8cGF0aCBkPSJNMTYuMDg3OCAwLjA5OTAxODJDMTYuMDg3OCAxLjAxNTg4IDE2LjI2ODUgMS45MjM5MSAxNi42MTk0IDIuNzcwOTZDMTYuOTcwMiAzLjYxODAyIDE3LjQ4NDUgNC4zODc4NiAxOC4xMzI5IDUuMDM2MTlDMTguNzgxMiA1LjY4NDQ5IDE5LjU1MSA2LjE5ODgyIDIwLjM5ODEgNi41NDk2OUMyMS4yMTc3IDYuODg5MTcgMjIuMDk0NCA3LjA2ODUzIDIyLjk4MDkgNy4wNzk4NVY0LjQyOTc1SDI3LjU3NzlWNy4yNTg3NkgyMy4xNTg4VjExLjUwMDdIMjcuNTc3OVYyMy4xNjg0SDIyLjk4MDlWMTYuMDk4OEMyMi4wOTQ0IDE2LjExMDEgMjEuMjE3NyAxNi4yODk4IDIwLjM5ODEgMTYuNjI5M0MxOS41NTEgMTYuOTgwMiAxOC43ODEyIDE3LjQ5NDUgMTguMTMyOSAxOC4xNDI4QzE3LjQ4NDUgMTguNzkxMSAxNi45NzAyIDE5LjU2MSAxNi42MTk0IDIwLjQwOEMxNi4yNjg1IDIxLjI1NTEgMTYuMDg3OCAyMi4xNjMxIDE2LjA4NzggMjMuMDhWMjMuMTY4N0gxMS40OTA4VjIzLjE2NzNDOC40NTE3MyAyMy4xNDQyIDUuNTQyMSAyMS45MjggMy4zOTE0MiAxOS43NzczQzEuMjE5OTYgMTcuNjA1OCAtMi4zMDA3NmUtMDcgMTQuNjYwNSAwIDExLjU4OTVDNy4xNjY1MmUtMDUgOC41MTg2MiAxLjIyIDUuNTczNDkgMy4zOTE0MiAzLjQwMjAyQzUuNTQyMDkgMS4yNTEzOCA4LjQ1MTc1IDAuMDM0NDc3NiAxMS40OTA4IDAuMDExMjk0MVYwLjAxMDI1MzlIMTYuMDg3OFYwLjA5OTAxODJaTTExLjY2OCA0LjYwNzI4SDExLjU3OTJDOS43Mjc0NyA0LjYwNzI4IDcuOTUxNDcgNS4zNDI5NyA2LjY0MjA2IDYuNjUyMzJDNS4zMzI2OCA3Ljk2MTcxIDQuNTk3MDcgOS43Mzc3NSA0LjU5NzAxIDExLjU4OTVMNC41OTkwOSAxMS43NjI5QzQuNjQzNDggMTMuNTUxOCA1LjM3MzU5IDE1LjI1ODIgNi42NDIwNiAxNi41MjY3QzcuOTUxNDkgMTcuODM2MSA5LjcyNzQxIDE4LjU3MTcgMTEuNTc5MiAxOC41NzE3SDExLjY2OFYyMS4wNjNDMTIuMDc4NyAxOC43NDExIDEzLjE5MjIgMTYuNTgyMiAxNC44ODIyIDE0Ljg5MjJDMTYuNzEzOCAxMy4wNjA2IDE5LjA5NTggMTEuOTA1OCAyMS42Mzk0IDExLjU4OTFDMTkuMDk1OCAxMS4yNzI1IDE2LjcxMzggMTAuMTE4NCAxNC44ODIyIDguMjg2ODRDMTMuMTkyIDYuNTk2NjEgMTIuMDc4NiA0LjQzNzQ5IDExLjY2OCAyLjExNTI5VjQuNjA3MjhaIiBmaWxsPSIjZmY0YTAwIiAvPgogICAgPHBhdGggZD0iTTk5Ljc2NTYgOS4yMDI2NEgxMDIuNTU5VjIzLjE2ODdIOTkuNzY1NlY5LjIwMjY0WiIgZmlsbD0iIzExMTExMSIgLz4KICAgIDxwYXRoIGQ9Ik05MS4wNDIxIDkuMjAyNjRIOTMuNDU2Mkw5OS4xNDI0IDIzLjE2ODdIOTYuMTA5OEw5NS4xNTIxIDIwLjUxNTJIODkuMzI2Mkw4OC4zNjg2IDIzLjE2ODdIODUuMzM1OUw5MS4wNDIxIDkuMjAyNjRaTTk0LjIzNDMgMTguMTAxTDkyLjczNzkgMTQuMjkwM0M5Mi41MTE4IDEzLjcwNSA5Mi4zNDU2IDEzLjE3MyA5Mi4yMzkyIDEyLjY5NDJDOTIuMDY2MiAxMy4zNTkyIDkxLjkgMTMuODkxMyA5MS43NDA0IDE0LjI5MDNMOTAuMjQ0IDE4LjEwMUg5NC4yMzQzWiIgZmlsbD0iIzExMTExMSIgLz4KICAgIDxwYXRoIGQ9Ik04My43MDY5IDIzLjE2OUM4Mi42NTYxIDIzLjE2OSA4MS44NjQ3IDIyLjkwOTYgODEuMzMyNiAyMi4zOTA5QzgwLjgwMDYgMjEuODcyMSA4MC41MzQ2IDIxLjA2MDcgODAuNTM0NiAxOS45NTY4VjE1LjA4ODZINzkuMDc4MVYxMi43OTQySDgwLjUzNDZWMTAuNjk5Mkw4My4yMjggMTAuNDE5OVYxMi43OTQySDg1LjQyMjdWMTUuMDg4Nkg4My4yMjhWMTkuODE3MUM4My4yMjggMjAuNDU1NiA4My41MDc0IDIwLjc3NDggODQuMDY2IDIwLjc3NDhIODUuMTgzM1YyMy4xNjlIODMuNzA2OVoiIGZpbGw9IiMxMTExMTEiIC8+CiAgICA8cGF0aCBkPSJNNzUuNDkyMiA4LjYwNEg3OC4xODU2VjIzLjE2ODZINzUuNDkyMlY4LjYwNFoiIGZpbGw9IiMxMTExMTEiIC8+CiAgICA8cGF0aCBkPSJNMzguNzk2OSAtNi4yNzU3ZS0wNUgzOS42MjgyTDM5LjYyODIgMjMuMTYzMUgzOC43OTY5TDM4Ljc5NjkgLTYuMjc1N2UtMDVaIiBmaWxsPSIjMTExMTExIiAvPgogICAgPHBhdGggZD0iTTY4LjAxNjEgMTIuNTUwOEM2OS4yMjg4IDEyLjU1MDggNzAuMzQ4IDEyLjk1MDYgNzEuMjQ5MyAxMy42MjU1VjEyLjc4NjFINzMuODkwNFYyMy4xNjg4SDcxLjI0OTNWMjIuMjczOUM3MC4zNDggMjIuOTQ4OCA2OS4yMjg4IDIzLjM0ODcgNjguMDE2MSAyMy4zNDg3QzY1LjAzNDQgMjMuMzQ4NyA2Mi42MTcyIDIwLjkzMTUgNjIuNjE3MiAxNy45NDk3QzYyLjYxNzIgMTQuOTY4IDY1LjAzNDQgMTIuNTUwOCA2OC4wMTYxIDEyLjU1MDhaTTY4LjE2MTIgMTQuODczOEM2Ni40NjI0IDE0Ljg3MzggNjUuMDg1MiAxNi4yNTA5IDY1LjA4NTIgMTcuOTQ5N0M2NS4wODUyIDE5LjY0ODUgNjYuNDYyNCAyMS4wMjU3IDY4LjE2MTIgMjEuMDI1N0M2OS44NiAyMS4wMjU3IDcxLjIzNzEgMTkuNjQ4NSA3MS4yMzcxIDE3Ljk0OTdDNzEuMjM3MSAxNi4yNTEgNjkuODYgMTQuODczOCA2OC4xNjEyIDE0Ljg3MzhaIiBmaWxsPSIjMTExMTExIiAvPgogICAgPHBhdGggZD0iTTU3Ljg3MjUgOC42NjgxOEM1OS4zMDgxIDguNDA5ODggNjAuNzg3OSA4LjU4MzE3IDYyLjEyNSA5LjE2NTkzQzYzLjQxNzkgOS43Mjk0MSA2NC41MjEgMTAuNjUxMyA2NS4zMDQ5IDExLjgyMTNDNjQuNDY3NyAxMi4xNzE1IDYzLjcxMjggMTIuNjk0MSA2My4wOTEyIDEzLjM1MTNDNjIuNTkyIDEyLjU5MjggNjEuODgzMSAxMS45OTUzIDYxLjA1IDExLjYzMjJDNjAuMjAwNyAxMS4yNjIgNTkuMjYwNyAxMS4xNTE5IDU4LjM0ODggMTEuMzE2QzU3LjQzNyAxMS40ODAxIDU2LjU5NDIgMTEuOTEwOSA1NS45MjcyIDEyLjU1MzlDNTUuMjYwMiAxMy4xOTY5IDU0Ljc5ODggMTQuMDIzMyA1NC42MDE1IDE0LjkyODZDNTQuNDA0MSAxNS44MzM4IDU0LjQ3OTYgMTYuNzc3MiA1NC44MTg1IDE3LjYzOTZDNTUuMTU3MyAxOC41MDE5IDU1Ljc0NDEgMTkuMjQ0NCA1Ni41MDQ5IDE5Ljc3MzFDNTcuMjY1NyAyMC4zMDE4IDU4LjE2NjMgMjAuNTkzMiA1OS4wOTI2IDIwLjYxMDJDNjAuMDA0NSAyMC42MjY4IDYwLjkwMTEgMjAuMzc2NyA2MS42NzI2IDE5Ljg5MTRDNjEuOTY3OSAyMC43NTIzIDYyLjQ0MTUgMjEuNTM4NiA2My4wNTUxIDIyLjIwMDFDNjEuODUxOSAyMi45NDM2IDYwLjQ1OTQgMjMuMzI2IDU5LjA0MzQgMjMuM0M1Ny41ODUxIDIzLjI3MzMgNTYuMTY3NCAyMi44MTQ3IDU0Ljk2OTcgMjEuOTgyM0M1My43NzIgMjEuMTQ5OCA1Mi44NDggMTkuOTgxIDUyLjMxNDYgMTguNjIzNEM1MS43ODEyIDE3LjI2NTkgNTEuNjYyMyAxNS43ODA2IDUxLjk3MyAxNC4zNTU1QzUyLjI4MzcgMTIuOTMwNCA1My4wMTAxIDExLjYyOTMgNTQuMDYwMiAxMC42MTdDNTUuMTEwMiA5LjYwNDY5IDU2LjQzNyA4LjkyNjQ4IDU3Ljg3MjUgOC42NjgxOFoiIGZpbGw9IiMxMTExMTEiIC8+CiAgPC9zdmc+" width="120"/></a><span>© 2026 CaltAI</span><a href="mailto:support@calt.ai">Contact</a></div></footer>
 <dialog aria-describedby="access-description" aria-labelledby="access-title" class="access-dialog" id="access-dialog">
 <div class="access-shell">
@@ -990,7 +1303,7 @@ if (productDemo && 'IntersectionObserver' in window &&
 <header class="access-header">
 <span class="access-kicker"><span aria-hidden="true"></span> EARLY ACCESS</span>
 <h2 id="access-title">Meet your next<br/>growth manager.</h2>
-<p id="access-description">Tell us a little about yourself. We're inviting founders to help shape AGM.</p>
+<p id="access-description"><span class="desktop-copy">Tell us a little about yourself. We're inviting founders to help shape AGM.</span><span class="phone-copy">Help shape AGM.</span></p>
 </header>
 <form data-endpoint="/api/early-access" id="access-form" method="post">
 <div class="access-fields">
@@ -1006,7 +1319,7 @@ if (productDemo && 'IntersectionObserver' in window &&
 
 </div>
 <div hidden aria-hidden="true"><label>Leave blank<input name="companyFax" autocomplete="off" tabindex="-1"/></label></div>
-<p class="access-privacy">Your details are used to respond to your early-access request. No payment or product account is required.</p>
+<p class="access-privacy"><span class="desktop-copy">Your details are used to respond to your early-access request. No payment or product account is required.</span><span class="phone-copy">We use your details to respond to your request. No payment required.</span></p>
 <button class="button primary access-submit" type="submit">Request early access <svg class="cta-arrow" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M7 7h10v10"/></svg></button>
 <p aria-live="polite" class="access-status" id="access-status" role="status"></p>
 </form>
@@ -1125,4 +1438,56 @@ accessForm.addEventListener('submit', async event => {
   updateShadow();
 })();
 </script>
-</body></html>
+<script>
+(()=>{const root=document.getElementById('product');const queue=root.querySelector('.app-queue');const toggle=root.querySelector('.phone-task-toggle');const close=root.querySelector('.phone-task-close');const backdrop=root.querySelector('.phone-task-backdrop');const mobile=matchMedia('(max-width:760px)');const focus=root.querySelector('.app-focus');
+function setOpen(open,restore=true){open=open&&mobile.matches;root.classList.toggle('phone-tasks-open',open);toggle.setAttribute('aria-expanded',String(open));queue.inert=mobile.matches&&!open;focus.inert=open;if(open){close.focus();}else if(restore&&mobile.matches){toggle.focus();}}
+toggle.addEventListener('click',()=>setOpen(true));close.addEventListener('click',()=>setOpen(false));backdrop.addEventListener('click',()=>setOpen(false));queue.addEventListener('click',e=>{if(mobile.matches&&e.target.closest('.queue-item'))setOpen(false);});root.addEventListener('keydown',e=>{if(e.key==='Escape'&&root.classList.contains('phone-tasks-open'))setOpen(false);});mobile.addEventListener('change',()=>setOpen(false,false));setOpen(false,false);
+})();
+</script><script>
+(function initManagerLayerTransition(){
+  const autonomy=document.getElementById('autonomy');
+  const edge=document.getElementById('manager-pixel-edge');
+  if(!autonomy||!edge)return;
+  const context=edge.getContext('2d');
+  const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
+  const pixelSize=25, edgeHeight=125;
+  let width=0, frame=0, lastTick=null;
+  function drawPixels(){
+    if(!context)return;
+    const tick=reducedMotion.matches?0:Math.floor(window.scrollY/12);
+    if(tick===lastTick)return;
+    lastTick=tick;
+    context.clearRect(0,0,width,edgeHeight);
+    context.fillStyle='#F5F5F2';
+    for(let column=0;column<Math.ceil(width/pixelSize);column++){
+      const phase=tick+column*0.71;
+      const base=1+Math.floor((Math.sin(column*2.39)+1)*1.5);
+      const movement=Math.sin(phase*0.65)>0.35?1:0;
+      const cells=Math.min(4,base+movement);
+      context.fillRect(column*pixelSize,100-cells*pixelSize,pixelSize,cells*pixelSize+25);
+    }
+  }
+  function onScroll(){
+    if(frame||reducedMotion.matches)return;
+    const bounds=edge.getBoundingClientRect();
+    if(bounds.bottom<=0||bounds.top>=window.innerHeight)return;
+    frame=requestAnimationFrame(function(){frame=0;drawPixels();});
+  }
+  function layoutTransition(){
+    const header=document.querySelector('.site-header');
+    const headerHeight=header?header.getBoundingClientRect().height:0;
+    autonomy.style.setProperty('--autonomy-pin-top',Math.min(headerHeight,window.innerHeight-autonomy.offsetHeight)+'px');
+    if(!context)return;
+    width=Math.ceil(edge.getBoundingClientRect().width);
+    const scale=window.devicePixelRatio||1;
+    edge.width=Math.ceil(width*scale);edge.height=Math.ceil(edgeHeight*scale);
+    context.setTransform(scale,0,0,scale,0,0);
+    lastTick=null;drawPixels();
+  }
+  layoutTransition();
+  window.addEventListener('resize',layoutTransition,{passive:true});
+  window.addEventListener('scroll',onScroll,{passive:true});
+  reducedMotion.addEventListener('change',layoutTransition);
+  if('ResizeObserver' in window)new ResizeObserver(layoutTransition).observe(autonomy);
+})();
+</script></body></html>
