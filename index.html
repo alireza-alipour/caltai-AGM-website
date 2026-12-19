@@ -1209,15 +1209,15 @@ body,.site-header{background:#F5F5F2}
 #main > #autonomy{position:sticky;top:var(--autonomy-pin-top,0px);z-index:0}
 #main > #capabilities{
   position:relative;z-index:2;isolation:isolate;
-  background:#EAEAE5;padding-top:clamp(40px,6vw,80px);
+  background:#F5F5F2;padding-top:clamp(40px,6vw,80px);
 }
 #main > #capabilities::before{
   content:"";position:absolute;inset:0 calc((100% - 100vw)/2);
-  background:#EAEAE5;z-index:-1;pointer-events:none;
+  background:#F5F5F2;z-index:-1;pointer-events:none;box-shadow:0 -8px 24px rgba(0,0,0,.07);
 }
 #manager-pixel-edge{
   position:absolute;bottom:100%;left:50%;transform:translateX(-50%);
-  width:100vw;height:100px;display:block;pointer-events:none;
+  width:100vw;height:100px;display:block;filter:drop-shadow(0 -3px 4px rgba(0,0,0,.06));pointer-events:none;
 }
 #main > #capabilities ~ section{position:relative;z-index:2}
 #main > #early-access{background:#111;color:#fff;border-color:#111}
@@ -1455,34 +1455,27 @@ toggle.addEventListener('click',()=>setOpen(true));close.addEventListener('click
   const context=edge.getContext('2d');
   const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
   const pixelSize=25, edgeHeight=100;
-  let width=0, frame=0, lastTick=-1;
-  function drawPixels(tick){
+  let width=0, frame=0, lastTick=null;
+  function drawPixels(){
     if(!context)return;
+    const tick=reducedMotion.matches?0:Math.floor(window.scrollY/12);
+    if(tick===lastTick)return;
+    lastTick=tick;
     context.clearRect(0,0,width,edgeHeight);
-    context.fillStyle='#EAEAE5';
+    context.fillStyle='#F5F5F2';
     for(let column=0;column<Math.ceil(width/pixelSize);column++){
       const phase=tick+column*0.71;
       const base=1+Math.floor((Math.sin(column*2.39)+1)*1.5);
       const movement=Math.sin(phase*0.65)>0.35?1:0;
       const cells=Math.min(4,base+movement);
-      for(let row=0;row<cells;row++){
-        context.fillRect(column*pixelSize,edgeHeight-(row+1)*pixelSize,pixelSize,pixelSize);
-      }
+      context.fillRect(column*pixelSize,edgeHeight-cells*pixelSize,pixelSize,cells*pixelSize);
     }
   }
-  function animate(time){
-    const tick=Math.floor(time/150);
-    if(tick!==lastTick){drawPixels(tick);lastTick=tick;}
-    frame=requestAnimationFrame(animate);
-  }
-  function syncAnimation(){
+  function onScroll(){
+    if(frame||reducedMotion.matches)return;
     const bounds=edge.getBoundingClientRect();
-    const visible=bounds.bottom>0&&bounds.top<window.innerHeight;
-    if(visible&&!reducedMotion.matches&&!frame&&!document.hidden){
-      frame=requestAnimationFrame(animate);
-    }else if((!visible||reducedMotion.matches||document.hidden)&&frame){
-      cancelAnimationFrame(frame);frame=0;
-    }
+    if(bounds.bottom<=0||bounds.top>=window.innerHeight)return;
+    frame=requestAnimationFrame(function(){frame=0;drawPixels();});
   }
   function layoutTransition(){
     const header=document.querySelector('.site-header');
@@ -1493,13 +1486,12 @@ toggle.addEventListener('click',()=>setOpen(true));close.addEventListener('click
     const scale=window.devicePixelRatio||1;
     edge.width=Math.ceil(width*scale);edge.height=Math.ceil(edgeHeight*scale);
     context.setTransform(scale,0,0,scale,0,0);
-    drawPixels(0);syncAnimation();
+    lastTick=null;drawPixels();
   }
   layoutTransition();
   window.addEventListener('resize',layoutTransition,{passive:true});
-  window.addEventListener('scroll',syncAnimation,{passive:true});
-  document.addEventListener('visibilitychange',syncAnimation);
-  reducedMotion.addEventListener('change',syncAnimation);
+  window.addEventListener('scroll',onScroll,{passive:true});
+  reducedMotion.addEventListener('change',layoutTransition);
   if('ResizeObserver' in window)new ResizeObserver(layoutTransition).observe(autonomy);
 })();
 </script></body></html>
