@@ -558,13 +558,36 @@ function shownTasks() {
 function badge(status) {
   return `<span class="queue-status ${status==='Done'?'green':status==='New'?'purple':''}" data-working="${status==='Working'}">${status==='Working'?orb()+'<span class="discovery-spinner"></span>':''}${status}</span>`;
 }
+const mobileTaskTitles = {
+  assessment: 'Validate objective',
+  discovery: 'Find interview candidates',
+  approval: 'Review interviews',
+  evaluation: 'Evaluate findings',
+  signal: 'Review market signal',
+  next: 'Review positioning'
+};
 function renderQueue() {
+  const priorSelection = queueItems.querySelector('[aria-pressed="true"]')?.dataset.view;
+  const priorScroll = queueItems.scrollLeft;
   const focusedId = document.activeElement?.dataset.view;
   queueItems.innerHTML = shownTasks().map(id => {
     const t = tasks[id], state = taskState[id];
-    return `<button type="button" class="queue-item" data-view="${id}" aria-pressed="${selected===id}"><span class="queue-item-top">${t.label}${badge(state.status)}</span><b>${t.title}</b><span class="task-card-meta"><span>${t.owner==='AGM'?orb():icon('user')} ${t.owner}</span><span>${state.done}/${t.steps.length} steps ${icon('arrow')}</span></span></button>`;
+    return `<button type="button" class="queue-item" data-view="${id}" aria-pressed="${selected===id}" aria-label="${t.title}, ${state.status}"><span class="queue-item-top">${t.label}${badge(state.status)}</span><b class="desktop-task-title">${t.title}</b><b class="mobile-task-title">${mobileTaskTitles[id]}</b><span class="task-card-meta"><span>${t.owner==='AGM'?orb():icon('user')} ${t.owner}</span><span>${state.done}/${t.steps.length} steps ${icon('arrow')}</span></span></button>`;
   }).join('') || (objectiveSubmitted?'<p class="motion-empty">No tasks in this view.</p>':'<p class="motion-empty">Set the objective to begin.</p>');
   if (focusedId) queueItems.querySelector(`[data-view="${focusedId}"]`)?.focus({preventScroll:true});
+  if (matchMedia('(max-width:760px)').matches) {
+    queueItems.scrollLeft = priorScroll || 0;
+    const card = queueItems.querySelector('[aria-pressed="true"]');
+    if (card && priorSelection !== selected) {
+      // Only scroll the task strip; never reposition the surrounding webpage.
+      const left = card.offsetLeft - 12;
+      const right = card.offsetLeft + card.offsetWidth + 12;
+      if (left < queueItems.scrollLeft) queueItems.scrollLeft = left;
+      else if (right > queueItems.scrollLeft + queueItems.clientWidth) {
+        queueItems.scrollLeft = right - queueItems.clientWidth;
+      }
+    }
+  }
 }
 function renderObjective(animate) {
   const submitted = objectiveSubmitted;
@@ -575,6 +598,7 @@ function renderObjective(animate) {
       <div class="objective-entry-icon">${orb()}</div>
       <div class="objective-input-box"><span class="objective-plus" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>
       <input id="demo-objective-input" aria-label="Illustrative growth objective" placeholder="Ask AGM about your growth..." value="${objectiveDraft}" readonly>
+      <span id="mobile-objective-text" class="mobile-objective-text ${objectiveDraft?'':'is-placeholder'}">${objectiveDraft||'Ask AGM about your growth...'}</span>
     <button class="objective-submit" type="button" data-submit-objective ${submitted?'disabled':''} aria-label="${submitted?'Objective submitted':'Submit example objective'}">${submitted?icon('check'):'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-7 7 7-7 7 7"/></svg>'}</button></div></div>
     <div class="objective-entry-note">${submitted?'<span class="objective-confirmed">'+icon('check')+' Objective submitted</span>':'Illustrative objective · No external actions'}</div>
     ${submitted?'<button type="button" class="objective-back" data-open-validation>View objective validation '+icon('arrow')+'</button>':''}
@@ -584,11 +608,13 @@ function renderObjective(animate) {
 }
 function stepNavigation(t,state,inspected) {
   const current=Math.min(state.done,t.steps.length-1);
+  const visibleStep=inspected??current;
   return `<div class="step-navigation"><div class="step-nav-heading"><span>Task steps · ${state.done}/${t.steps.length} complete</span>${inspected!==undefined?'<button type="button" class="step-live" data-live-step>Return to latest</button>':''}</div>
   <div class="step-selector" role="group" aria-label="Inspect task steps">${t.steps.map(([title],i)=>{
     const done=i<state.done,available=i<=state.done,chosen=i===(inspected??current);
-    return `<button type="button" class="step-choice ${done?'step-complete':available?'step-current':'step-pending'}" data-task-step="${i}" aria-pressed="${chosen}" ${available?'':'disabled'}><span class="step-number">${done?icon('check'):i+1}</span><span>${title}</span></button>`;
-  }).join('')}</div></div>`;
+    return `<button type="button" class="step-choice ${done?'step-complete':available?'step-current':'step-pending'}" aria-label="Step ${i+1}: ${title}${done?', complete':''}" data-task-step="${i}" aria-pressed="${chosen}" ${available?'':'disabled'}><span class="step-number">${done?icon('check'):i+1}</span><span>${title}</span></button>`;
+  }).join('')}</div>
+  <div class="mobile-step-caption"><span>${t.steps[visibleStep][0]}</span><span class="mobile-step-state">${visibleStep<state.done?'Complete':state.status==='Working'?'In progress':'Pending'}</span></div></div>`;
 }
 function renderDetail(animate = false) {
   if(selected==='objective'){renderObjective(animate);return;}
@@ -634,7 +660,39 @@ function renderDetail(animate = false) {
   }else{
     content=panel('Positioning experiment','<b>Get your first customers without building a growth team.</b><p>Compare with onboarding-focused messaging. Founder approval required before external testing.</p>');
   }
-  focus.innerHTML=`<article class="task-detail"><button type="button" class="task-breadcrumb objective-link" data-view-objective>${icon('target')} <span>${objective}</span>${icon('arrow')}</button><div class="task-detail-title"><div><span class="task-type">${t.label}</span><h3>${t.title}</h3></div>${badge(state.status)}</div><p class="task-purpose">${t.purpose}</p>${stepNavigation(t,state,inspected)}${stepContext}${content}<p class="work-disclaimer">Illustrative workspace · No live integrations or external actions</p></article>`;
+  // Mobile shows the current evidence snapshot, not a second simulated workflow.
+  // Both presentations use the same selected task, progress and historic step.
+  let mobileContent = '';
+  if (selected === 'assessment') {
+    mobileContent = d>=3
+      ? panel('AGM decision','<b>'+t.result[1]+'</b><p>'+t.result[2]+'</p>')
+      : panel('Readiness check','<div class="work-source"><span>Product</span><span>Early B2B</span></div><div class="work-source"><span>Target segment</span><span>'+(d>=1?'Unvalidated':'Reviewing…')+'</span></div><div class="work-source"><span>Interviews</span><span>'+(d>=2?'None recorded':'Checking…')+'</span></div>');
+  } else if (selected === 'discovery') {
+    if (d>=6) {
+      mobileContent=panel('Final shortlist · simulated',
+        '<div class="work-metrics">'+metric(5,'Shortlisted')+metric(18,'Qualified')+'</div>'+
+        '<div class="mobile-candidates">'+candidates.map(([name,company,source,score])=>'<div class="mobile-candidate"><span>'+name+'<small>'+company+' · '+source+'</small></span><span>'+score+'/100</span></div>').join('')+'</div>'+
+        '<p>Next: founder reviews and conducts interviews. No outreach sent.</p>');
+    } else if (d>=2) {
+      const discovered=d>=4?44:d===3?36:24;
+      mobileContent=panel(d>=5?'Scoring and refining candidates':'Research · simulated',
+        '<div class="work-metrics">'+metric(discovered,'Discovered')+(d>=5?metric(18,'Qualified'):'')+'</div>'+
+        (d>=5?'<p>Remove duplicates and poor-fit contacts, then rank by segment fit and role.</p>':
+          [['Apollo','24'],['HubSpot','12'],['Public web','8']].map(([name,count],i)=>'<div class="work-source"><span>'+name+'</span><span>'+(d>=i+2?count+' found':d===i+1&&!historical?'Searching…':'Queued')+'</span></div>').join('')));
+    } else {
+      mobileContent=panel(d===0?'Candidate criteria':'Research · simulated','<b>Founder-led B2B teams</b><p>Small team, limited marketing resources.</p>'+(d===1?'<div class="work-source"><span>Apollo</span><span>Searching…</span></div>':''));
+    }
+  } else if (selected === 'approval') {
+    mobileContent=d>=3?panel('Reported evidence','<div class="work-metrics">'+metric(3,'Interviews')+metric('2/3','Onboarding')+'</div><p>All three confirmed the problem. Two prioritized onboarding.</p>'):
+      panel(d>=2?'Founder-led outreach':'Founder review','<b>5 shortlisted prospects</b><p>'+(d>=2?'Founder contacts prospects manually. AGM waits for reported findings.':'15-minute interview invitation prepared. Review before contacting anyone.')+'</p>');
+  } else if (selected === 'evaluation') {
+    mobileContent=panel(d>=3?'Revised hypothesis':'Interview evidence','<div class="work-metrics">'+metric('3/3','Problem confirmed')+(d>=2?metric('2/3','Onboarding priority'):'')+'</div>'+(d>=3?'<p><b>Test onboarding-focused positioning.</b> Directional evidence only; expand the sample.</p>':'<p>Evaluating founder-reported interviews.</p>'));
+  } else if (selected === 'signal') {
+    mobileContent=panel('Emerging market signal','<b>Onboarding is a recurring priority</b><div class="work-metrics">'+metric('2/3','Interviews')+(d>=2?metric('Low','Confidence'):'')+'</div><p>Small sample. More evidence is needed.</p>');
+  } else {
+    mobileContent=panel('Positioning experiment','<b>Get your first customers without building a growth team.</b><p>Compare with onboarding-focused messaging. Founder approval required.</p>');
+  }
+  focus.innerHTML=`<article class="task-detail"><button type="button" class="task-breadcrumb objective-link" data-view-objective>${icon('target')} <span>${objective}</span>${icon('arrow')}</button><div class="task-detail-title"><div><span class="task-type">${t.label}</span><h3>${t.title}</h3></div>${badge(state.status)}</div><p class="task-purpose">${t.purpose}</p>${stepNavigation(t,state,inspected)}${stepContext}<div class="desktop-evidence">${content}</div><div class="mobile-evidence">${mobileContent}</div><p class="work-disclaimer">Illustrative workspace · No live integrations or external actions</p></article>`;
   focus.scrollTop = animate ? 0 : prevScroll;
   if(stepFocus!==undefined)focus.querySelector(`[data-task-step="${stepFocus}"]`)?.focus({preventScroll:true});
   if (animate && !reduced) focus.firstElementChild.animate([{opacity:.3,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}],{duration:240,easing:'ease-out'});
@@ -691,8 +749,14 @@ function schedule() {
     if(stage===stages.length){playing=false;play.textContent='Play demo';}
     if(kind==='typing'&&selected==='objective'){
       const input=document.getElementById('demo-objective-input');
-      if(input)input.value=objectiveDraft;
-      else render(previous,false);
+      if(input) {
+        input.value=objectiveDraft;
+        const mobileText=document.getElementById('mobile-objective-text');
+        if(mobileText){
+          mobileText.textContent=objectiveDraft;
+          mobileText.classList.toggle('is-placeholder',false);
+        }
+      } else render(previous,false);
     }else render(previous,false);
     schedule();
   },stages[stage][0]);
@@ -908,6 +972,110 @@ if (productDemo && 'IntersectionObserver' in window &&
 #product .step-context p{margin:4px 0 0}
 @media(max-width:760px){#product .objective-entry{padding:25px 0 16px}#product .objective-entry h3{font-size:21px}#product .objective-composer{gap:7px}#product .objective-entry-icon{flex-basis:33px;width:33px;height:33px}#product .objective-entry-icon img{width:33px;height:33px}#product .objective-input-box{gap:6px;padding:5px}#product .objective-plus{width:23px;height:23px;flex-basis:23px}#product .objective-submit{width:26px;height:26px;flex-basis:26px}#product .objective-input-box input{font-size:11px}#product .step-choice{font-size:10px;padding:5px 6px}}
 </style>
+<style id="mobile-workspace">
+/* Mobile AGM concept: one workspace, a compact task queue and stage-specific evidence. */
+#product .mobile-task-title,
+#product .mobile-queue-hint,
+#product .mobile-step-caption,
+#product .mobile-objective-text,
+#product .mobile-evidence { display:none; }
+
+@media (max-width:760px) {
+  #product.app-demo { padding:14px 9px 10px; }
+  #product .demo-caption { display:flex; flex-wrap:wrap; align-items:flex-start; gap:5px 12px; margin:0 3px 12px; }
+  #product .demo-caption h2 { font-size:21px; line-height:1.2; margin-top:4px; }
+  #product .demo-notice { font-size:10px; padding:3px 7px; text-align:left; white-space:normal; }
+  #product .app-window { border-radius:14px; }
+  #product .app-window-top { display:flex; justify-content:space-between; height:40px; padding:0 13px; font-size:11px; background:#faf9f7; }
+  #product .app-window-top .window-dots { display:none; }
+  #product .app-window-top>span:last-child { font-size:10px; color:#81796f; }
+  #product .app-layout { display:flex; flex-direction:column; height:auto; min-height:0; }
+  #product .app-rail, #product .app-calendar, #product .date-menu, #product .queue-bottom { display:none; }
+  #product .app-queue { width:100%; min-width:0; border-right:0; border-bottom:1px solid var(--app-border); background:#f7f5f2; }
+  #product:has(.objective-entry):not(:has(.objective-confirmed)) .app-queue { display:none; }
+  #product .app-window .queue-tools { order:2; height:auto; min-height:0; flex:auto; padding:0 12px 10px; border:0; }
+  #product .queue-filters { width:100%; border-color:#e4ded7; background:#fff; }
+  #product .queue-filters button { min-height:38px; padding:6px 3px; font-size:11px; }
+  #product .queue-body { order:1; padding:12px 0 8px; overflow:visible; min-width:0; }
+  #product .queue-heading { margin:0 12px 9px; gap:8px; align-items:center; }
+  #product .queue-heading>div>span, #product .queue-heading>small { display:none; }
+  #product .queue-heading h3 { font-size:14px; margin:0; font-weight:600; }
+  #product .queue-heading .mobile-queue-hint { display:none; font-size:10px; color:#77716b; }
+  #product .queue-body:has(.queue-item:nth-child(2)) .mobile-queue-hint { display:inline; }
+  #product #queue-items { display:flex; position:relative; gap:8px; overflow-x:auto; padding:2px 12px 6px; scroll-padding-inline:12px; overscroll-behavior-x:contain; scrollbar-width:thin; scrollbar-color:#ded6cf transparent; }
+  #product .queue-item { flex:0 0 min(176px, 66%); width:auto; min-height:86px; border-radius:11px; padding:9px 10px; gap:7px; justify-content:space-between; box-shadow:none; }
+  #product .queue-item:only-child { flex-basis:100%; min-height:76px; }
+  #product .queue-item-top { flex-wrap:nowrap; align-items:center; gap:4px; font-size:10px; line-height:1.3; }
+  #product .queue-item .queue-status { font-size:9px; padding:3px 6px; gap:3px; }
+  #product .queue-item .queue-status .motion-orb { width:11px; height:11px; }
+  #product .queue-item .queue-status .discovery-spinner { width:8px; height:8px; }
+  #product .queue-item .desktop-task-title { display:none; }
+  #product .queue-item .mobile-task-title { display:block; font-size:13px; font-weight:600; line-height:1.25; }
+  #product .queue-item .task-card-meta { display:none; }
+  #product .motion-empty { padding:8px 0; font-size:12px; margin:0; }
+  #product .app-focus { min-width:0; }
+  #product .focus-content { padding:14px 13px 15px; max-height:none; min-height:290px; overflow:visible; }
+  #product .task-detail { max-width:100%; margin:0; min-width:0; }
+  #product .task-breadcrumb { gap:6px; font-size:11px; padding:0 0 10px; min-height:32px; }
+  #product .task-breadcrumb>span { min-width:0; line-height:1.35; }
+  #product .task-detail-title { align-items:flex-start; margin-top:13px; gap:8px; }
+  #product .task-detail-title>div { min-width:0; }
+  #product .task-type { font-size:11px; font-weight:500; color:#77716b; }
+  #product .task-detail h3 { font-size:19px; line-height:1.23; letter-spacing:-.4px; margin-top:3px; }
+  #product .task-detail-title .queue-status { font-size:10px; margin-top:0; padding:4px 7px; max-width:100%; }
+  #product .task-purpose { font-size:12px; margin:9px 0 14px; line-height:1.45; }
+  #product .task-detail:not(.objective-entry)>.task-purpose { display:none; }
+  #product .step-navigation { margin:16px 0 10px; }
+  #product .step-nav-heading { font-size:11px; margin-bottom:7px; }
+  #product .step-live { font-size:11px; padding:7px 4px; }
+  #product .step-selector { display:flex; flex-wrap:nowrap; gap:5px; width:100%; }
+  #product .step-choice { flex:1 1 0; min-width:0; min-height:40px; justify-content:center; padding:5px 3px; border-radius:8px; }
+  #product .step-choice>span:last-child { display:none; }
+  #product .step-number { width:23px; height:23px; font-size:11px; }
+  #product .step-number svg { width:14px; height:14px; }
+  #product .mobile-step-caption { display:flex; align-items:center; gap:8px; margin:8px 0 0; font-size:12px; font-weight:600; color:#54476b; line-height:1.4; }
+  #product .mobile-step-caption .mobile-step-state { color:#81796f; font-size:10px; font-weight:500; white-space:nowrap; }
+  #product .task-detail>.step-context, #product .desktop-evidence { display:none; }
+  #product .mobile-evidence { display:block; min-width:0; }
+  #product .mobile-evidence .task-output { padding:11px 12px; border-radius:10px; margin:8px 0 0; }
+  #product .mobile-evidence .task-output-label { font-size:11px; margin-bottom:6px; }
+  #product .mobile-evidence .task-output>b { display:block; font-size:13px; line-height:1.4; }
+  #product .mobile-evidence .task-output p { font-size:12px; line-height:1.45; margin:5px 0 0; }
+  #product .mobile-evidence .work-source { font-size:12px; padding:6px 0; gap:5px; }
+  #product .mobile-evidence .work-source>span:last-child { text-align:right; color:#7560a3; }
+  #product .mobile-evidence .work-metrics { display:flex; flex-wrap:nowrap; gap:6px; margin:9px 0 0; }
+  #product .mobile-evidence .work-metric { min-width:0; border-color:#e7dff5; padding:7px 8px; gap:1px; background:#fff; }
+  #product .mobile-evidence .work-metric strong { font-size:20px; line-height:1.2; }
+  #product .mobile-evidence .work-metric span { font-size:10px; line-height:1.3; }
+  #product .mobile-evidence .mobile-candidates { display:grid; gap:0; margin-top:7px; }
+  #product .mobile-evidence .mobile-candidate { display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:12px; padding:5px 0; border-top:1px solid #e7dff5; }
+  #product .mobile-evidence .mobile-candidate>span:first-child { min-width:0; }
+  #product .mobile-evidence .mobile-candidate small { display:block; font-size:10px; color:#81796f; }
+  #product .mobile-evidence .mobile-candidate>span:last-child { color:#7560a3; font-weight:600; white-space:nowrap; }
+  #product .work-disclaimer { display:none; }
+  #product .workspace-live { padding:10px 12px; gap:8px; min-height:45px; }
+  #product .workspace-live>.agm-orb { width:22px; height:22px; }
+  #product .workspace-live .workspace-status-text { font-size:11px; line-height:1.4; }
+  #product .workspace-live .workspace-live-dot { flex:0 0 7px; }
+  #product .focus-content:has(.objective-entry) { display:flex; align-items:center; min-height:270px; }
+  #product .objective-entry { width:100%; padding:16px 0 20px; }
+  #product .objective-entry h3 { font-size:23px; line-height:1.18; }
+  #product .objective-composer { gap:7px; margin-top:18px; }
+  #product .objective-entry-icon { flex-basis:29px; width:29px; height:29px; }
+  #product .objective-entry-icon img { width:29px; height:29px; }
+  #product .objective-input-box { padding:5px 6px; min-height:46px; gap:6px; }
+  #product .objective-input-box input { display:none; }
+  #product .mobile-objective-text { display:block; min-width:0; flex:1; font-size:12px; line-height:1.4; overflow-wrap:anywhere; color:#39323e; }
+  #product .mobile-objective-text.is-placeholder { color:#817c74; }
+  #product .objective-plus { flex-basis:23px; width:23px; height:23px; }
+  #product .objective-submit { flex-basis:32px; width:32px; height:32px; }
+  #product .objective-entry-note { margin-top:9px; font-size:11px; }
+  #product .demo-footer { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:7px 2px 0; font-size:11px; }
+  #product .demo-footer>span:first-child { line-height:1.35; }
+  #product .demo-footer>span:last-child { display:flex; gap:7px; }
+  #product .demo-footer button { min-height:38px; padding:6px 12px; font-size:12px; }
+}
+</style>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -925,7 +1093,7 @@ if (productDemo && 'IntersectionObserver' in window &&
 <div class="app-window"><div class="app-window-top"><span aria-hidden="true" class="window-dots"><i></i><i></i><i></i></span><span>AGM / Founder workspace</span><span>Interactive concept</span></div>
 <div class="app-layout">
 <aside aria-label="Illustrative workspace navigation, not interactive" class="app-rail"><img alt="CaltAI" class="app-logo" src="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTEiIGhlaWdodD0iNTEiIHZpZXdCb3g9IjAgMCA1MSA1MSIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGNpcmNsZSBjeD0iMjUuMzUxNiIgY3k9IjI1LjM1MTYiIHI9IjI1LjM1MTYiIGZpbGw9IndoaXRlIi8+CjxjaXJjbGUgY3g9IjI1LjM1MTYiIGN5PSIyNS4zNTE2IiByPSIyNC44NTE2IiBzdHJva2U9IiMxMTExMTEiIHN0cm9rZS1vcGFjaXR5PSIwLjI3Ii8+CjxwYXRoIGQ9Ik0yNy41Mzg4IDE0LjQwODdDMjcuNTM4OCAxNS4yODE4IDI3LjcxMDkgMTYuMTQ2NSAyOC4wNDUgMTYuOTUzMkMyOC4zNzkxIDE3Ljc1OTggMjguODY4OSAxOC40OTI5IDI5LjQ4NjIgMTkuMTEwM0MzMC4xMDM2IDE5LjcyNzcgMzAuODM2NyAyMC4yMTc0IDMxLjY0MzQgMjAuNTUxNkMzMi40MjM5IDIwLjg3NDggMzMuMjU4NyAyMS4wNDU2IDM0LjEwMjkgMjEuMDU2NFYxOC41MzI4SDM4LjQ4MDZWMjEuMjI2OEgzNC4yNzIzVjI1LjI2NjNIMzguNDgwNlYzNi4zNzcxSDM0LjEwMjlWMjkuNjQ0OUMzMy4yNTg3IDI5LjY1NTcgMzIuNDIzOSAyOS44MjY4IDMxLjY0MzQgMzAuMTUwMUMzMC44MzY3IDMwLjQ4NDIgMzAuMTAzNiAzMC45NzQgMjkuNDg2MiAzMS41OTE0QzI4Ljg2ODkgMzIuMjA4OCAyOC4zNzkxIDMyLjk0MTkgMjguMDQ1IDMzLjc0ODVDMjcuNzEwOSAzNC41NTUxIDI3LjUzODggMzUuNDE5OCAyNy41Mzg4IDM2LjI5MjlWMzYuMzc3NUgyMy4xNjEyVjM2LjM3NjFDMjAuMjY3MSAzNi4zNTQxIDE3LjQ5NjQgMzUuMTk1OSAxNS40NDgzIDMzLjE0NzlDMTMuMzgwNSAzMS4wOCAxMi4yMTg3IDI4LjI3NTIgMTIuMjE4OCAyNS4zNTA4QzEyLjIxODggMjIuNDI2NSAxMy4zODA1IDE5LjYyMTkgMTUuNDQ4MyAxNy41NTQxQzE3LjQ5NjQgMTUuNTA2MSAyMC4yNjcyIDE0LjM0NzMgMjMuMTYxMiAxNC4zMjUyTDI3LjUzODggMTQuMzI0MlYxNC40MDg3Wk0yMy4zMjk5IDE4LjcwMThIMjMuMjQ1NEMyMS40ODIgMTguNzAxOCAxOS43OTA4IDE5LjQwMjQgMTguNTQzOCAyMC42NDkzQzE3LjI5NjkgMjEuODk2MiAxNi41OTY0IDIzLjU4NzUgMTYuNTk2NCAyNS4zNTA4TDE2LjU5ODQgMjUuNTE1OUMxNi42NDA2IDI3LjIxOTUgMTcuMzM1OSAyOC44NDQ0IDE4LjU0MzggMzAuMDUyNEMxOS43OTA4IDMxLjI5OTMgMjEuNDgxOSAzMS45OTk4IDIzLjI0NTQgMzEuOTk5OEgyMy4zMjk5VjM0LjM3MjJDMjMuNzIxIDMyLjE2MTEgMjQuNzgxMyAzMC4xMDUzIDI2LjM5MDcgMjguNDk1OUMyOC4xMzQ5IDI2Ljc1MTggMzAuNDAzMiAyNS42NTIgMzIuODI1NCAyNS4zNTA1QzMwLjQwMzIgMjUuMDQ5IDI4LjEzNDkgMjMuOTQ5OSAyNi4zOTA3IDIyLjIwNThDMjQuNzgxMiAyMC41OTYyIDIzLjcyMSAxOC41NDAyIDIzLjMyOTkgMTYuMzI4OFYxOC43MDE4WiIgZmlsbD0iI2ZmNGEwMCIvPgo8L3N2Zz4K"/><div class="rail-buttons"><span class="rail-button rail-active" title="Home"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M15.6 2.7a10 10 0 1 0 5.7 5.7"></path><circle cx="12" cy="12" r="2"></circle><path d="M13.4 10.6 19 5"></path></svg></span><span class="rail-button" title="Objectives"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M12 13V2l8 4-8 4"></path><path d="M20.561 10.222a9 9 0 1 1-12.55-5.29"></path><path d="M8.002 9.997a5 5 0 1 0 8.9 2.02"></path></svg></span><span class="rail-button" title="AGM"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M12 8V4H8"></path><rect height="12" rx="2" width="16" x="4" y="8"></rect><path d="M2 14h2"></path><path d="M20 14h2"></path><path d="M15 13v2"></path><path d="M9 13v2"></path></svg></span><span class="rail-button" title="Tasks"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M21 10.656V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12.344"></path><path d="m9 11 3 3L22 4"></path></svg></span><span class="rail-button" title="Relationships"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M16 2v2"></path><path d="M7 22v-2a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2"></path><path d="M8 2v2"></path><circle cx="12" cy="11" r="3"></circle><rect height="18" rx="2" width="18" x="3" y="4"></rect></svg></span><span class="rail-button" title="Knowledge"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M12 7v14"></path><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"></path></svg></span><span class="rail-button" title="Integrations"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z"></path><path d="m2 22 3-3"></path><path d="M7.5 13.5 10 11"></path><path d="M10.5 16.5 13 14"></path><path d="m18 3-4 4h6l-4 4"></path></svg></span></div><div class="rail-account"><span class="rail-avatar" title="Example founder">F</span><span class="rail-separator"></span><span class="rail-button" title="Settings"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"></path><circle cx="12" cy="12" r="3"></circle></svg></span><span class="rail-button" title="Sign out"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="m16 17 5-5-5-5"></path><path d="M21 12H9"></path><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path></svg></span></div></aside>
-<aside aria-label="Priority queue" class="app-queue"><div class="queue-tools"><div aria-label="Filter priority queue" class="queue-filters" role="group"><button aria-pressed="true" data-filter="all" type="button">All</button><button aria-pressed="false" data-filter="todo" type="button">To do</button><button aria-pressed="false" data-filter="ongoing" type="button">Ongoing</button><button aria-pressed="false" data-filter="signals" type="button">Signals</button></div><span class="date-menu" title="Illustrative date range"><span class="date-icon"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M8 2v4"></path><path d="M16 2v4"></path><rect height="18" rx="2" width="18" x="3" y="4"></rect><path d="M3 10h18"></path></svg></span></span></div><div class="queue-body"><div class="queue-heading"><div><span>PRIORITY QUEUE</span><h3>Needs your attention</h3></div><small>Last 7 days</small></div><div id="queue-items"></div></div><div class="queue-bottom"><span><i></i> Illustrative workspace</span></div></aside>
+<aside aria-label="Priority queue" class="app-queue"><div class="queue-tools"><div aria-label="Filter priority queue" class="queue-filters" role="group"><button aria-pressed="true" data-filter="all" type="button">All</button><button aria-pressed="false" data-filter="todo" type="button">To do</button><button aria-pressed="false" data-filter="ongoing" type="button">Ongoing</button><button aria-pressed="false" data-filter="signals" type="button">Signals</button></div><span class="date-menu" title="Illustrative date range"><span class="date-icon"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M8 2v4"></path><path d="M16 2v4"></path><rect height="18" rx="2" width="18" x="3" y="4"></rect><path d="M3 10h18"></path></svg></span></span></div><div class="queue-body"><div class="queue-heading"><div><span>PRIORITY QUEUE</span><h3>Needs your attention</h3></div><span class="mobile-queue-hint">Swipe tasks →</span><small>Last 7 days</small></div><div id="queue-items"></div></div><div class="queue-bottom"><span><i></i> Illustrative workspace</span></div></aside>
 <div class="app-focus"><div class="app-calendar"><div class="calendar-date"><b>21</b><span>July<small>Tuesday</small></span></div><span class="calendar-event"><svg viewbox="0 0 24 24"><rect height="14" rx="2" width="16" x="4" y="6"></rect><path d="M8 3v6m8-6v6M4 11h16"></path></svg> No upcoming events</span><span aria-label="New Objective, illustrative control" class="app-new"><span class="app-new-plus"><svg aria-hidden="true" viewbox="0 0 24 24"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg></span><span>New Objective</span></span></div><div aria-live="polite" class="focus-content" id="focus-content"></div><div class="workspace-live"><img alt="" class="agm-orb" src="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTQiIGhlaWdodD0iNTQiIHZpZXdCb3g9IjAgMCA1NCA1NCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGcgZmlsdGVyPSJ1cmwoI2ZpbHRlcjBfaV8yMjYwXzIyMTQpIj4KPGNpcmNsZSBjeD0iMjYuNzUxNiIgY3k9IjI2Ljc1MTYiIHI9IjI2Ljc1MTYiIGZpbGw9IiNGRjg2MUMiLz4KPC9nPgo8ZyBmaWx0ZXI9InVybCgjZmlsdGVyMV9pXzIyNjBfMjIxNCkiPgo8cGF0aCBkPSJNNDcuMDQzOSAxNy40NzUxQzUwLjI5MzEgMTcuNDc1MiA1Mi45NjU0IDE5LjkyNDcgNTMuMzI1MiAyMy4wNzY3TDUzLjQyNzcgMjMuOTYxNEM1My41MTY3IDI0Ljg1MTMgNTMuNTYyNSAyNS43NTQyIDUzLjU2MjUgMjYuNjY3NUM1My41NjI0IDQxLjUxNSA0MS41MjMzIDUzLjU1MTEgMjYuNjcyOSA1My41NTEzQzE0LjY4ODUgNTMuNTUxMiA0LjUzNTQ0IDQ1LjcxMjggMS4wNjI1IDM0Ljg4NDNWMzQuODgzM0MwLjk0MzUwOCAzNC41MjQxIDAuODI4MTU1IDMzLjg1NjIgMC44MjgxMjUgMzMuNDgxQzAuODI4MTUxIDMxLjExMDcgMi43NTA0NyAyOS4xODkgNS4xMjEwOSAyOS4xODlDNS44MTU4IDI5LjE4OTEgNi40ODU1MyAyOS4zNzA3IDcuMDYzNDggMjkuNjYxNkg3LjA2NDQ1QzEwLjcwMzYgMzEuNTMyOSAxNC45NTg0IDMyLjY1NDggMTkuMzMxMSAzMi42NTQ4QzI4LjUzNDcgMzIuNjU0NyAzNi42NDYyIDI3Ljk3NzQgNDEuNDE2IDIwLjg2OTZDNDEuNTI3IDIwLjcwNDIgNDEuNTY4OCAyMC42MTg5IDQxLjY4NDYgMjAuNDM4QzQyLjgwMzggMTguNjU4OSA0NC43ODU5IDE3LjQ3NTMgNDcuMDQzOSAxNy40NzUxWiIgZmlsbD0iIzYxM0VFOSIvPgo8L2c+CjxnIGZpbHRlcj0idXJsKCNmaWx0ZXIyX2lfMjI2MF8yMjE0KSI+CjxjaXJjbGUgY3g9IjI2Ljc1MzMiIGN5PSIyNi43NTAzIiByPSIxNi41MzQ1IiBmaWxsPSIjRTA2RUI1Ii8+CjwvZz4KPGcgZmlsdGVyPSJ1cmwoI2ZpbHRlcjNfaV8yMjYwXzIyMTQpIj4KPHBhdGggZD0iTTQ3LjA0MzkgMTcuNDc1MUM1MC4yOTMxIDE3LjQ3NTIgNTIuOTY1NCAxOS45MjQ3IDUzLjMyNTIgMjMuMDc2N0w1My40Mjc3IDIzLjk2MTRDNTMuNTE2NyAyNC44NTEzIDUzLjU2MjUgMjUuNzU0MiA1My41NjI1IDI2LjY2NzVDNTMuNTYyNCA0MS41MTUgNDEuNTIzMyA1My41NTExIDI2LjY3MjkgNTMuNTUxM0MxNC42ODg1IDUzLjU1MTIgNC41MzU0NCA0NS43MTI4IDEuMDYyNSAzNC44ODQzVjM0Ljg4MzNDMC45NDM1MDggMzQuNTI0MSAwLjgyODE1NSAzMy44NTYyIDAuODI4MTI1IDMzLjQ4MUMwLjgyODE1IDMxLjExMDcgMi43NTA0NyAyOS4xODkgNS4xMjEwOSAyOS4xODlDNS44MTU4IDI5LjE4OTEgNi40ODU1MyAyOS4zNzA3IDcuMDYzNDggMjkuNjYxNkg3LjA2NDQ1QzEwLjcwMzYgMzEuNTMyOSAxNC45NTg0IDMyLjY1NDggMTkuMzMxMSAzMi42NTQ4QzI4LjUzNDcgMzIuNjU0NyAzNi42NDYyIDI3Ljk3NzQgNDEuNDE2IDIwLjg2OTZDNDEuNTI3IDIwLjcwNDIgNDEuNTY4OCAyMC42MTg5IDQxLjY4NDYgMjAuNDM4QzQyLjgwMzggMTguNjU4OSA0NC43ODU5IDE3LjQ3NTMgNDcuMDQzOSAxNy40NzUxWiIgZmlsbD0iIzYxM0VFOSIgZmlsbC1vcGFjaXR5PSIwLjc5Ii8+CjwvZz4KPGRlZnM+CjxmaWx0ZXIgaWQ9ImZpbHRlcjBfaV8yMjYwXzIyMTQiIHg9IjAiIHk9IjAiIHdpZHRoPSI1My41IiBoZWlnaHQ9IjUzLjUwMjkiIGZpbHRlclVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgY29sb3ItaW50ZXJwb2xhdGlvbi1maWx0ZXJzPSJzUkdCIj4KPGZlRmxvb2QgZmxvb2Qtb3BhY2l0eT0iMCIgcmVzdWx0PSJCYWNrZ3JvdW5kSW1hZ2VGaXgiLz4KPGZlQmxlbmQgbW9kZT0ibm9ybWFsIiBpbj0iU291cmNlR3JhcGhpYyIgaW4yPSJCYWNrZ3JvdW5kSW1hZ2VGaXgiIHJlc3VsdD0ic2hhcGUiLz4KPGZlQ29sb3JNYXRyaXggaW49IlNvdXJjZUFscGhhIiB0eXBlPSJtYXRyaXgiIHZhbHVlcz0iMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMTI3IDAiIHJlc3VsdD0iaGFyZEFscGhhIi8+CjxmZU1vcnBob2xvZ3kgcmFkaXVzPSI0LjM5NjU4IiBvcGVyYXRvcj0iZXJvZGUiIGluPSJTb3VyY2VBbHBoYSIgcmVzdWx0PSJlZmZlY3QxX2lubmVyU2hhZG93XzIyNjBfMjIxNCIvPgo8ZmVPZmZzZXQvPgo8ZmVHYXVzc2lhbkJsdXIgc3RkRGV2aWF0aW9uPSIzLjU4MDA3Ii8+CjxmZUNvbXBvc2l0ZSBpbjI9ImhhcmRBbHBoYSIgb3BlcmF0b3I9ImFyaXRobWV0aWMiIGsyPSItMSIgazM9IjEiLz4KPGZlQ29sb3JNYXRyaXggdHlwZT0ibWF0cml4IiB2YWx1ZXM9IjAgMCAwIDAgMSAwIDAgMCAwIDAuNzcwNzQgMCAwIDAgMCAwLjU2OTkwMSAwIDAgMCAxIDAiLz4KPGZlQmxlbmQgbW9kZT0ibm9ybWFsIiBpbjI9InNoYXBlIiByZXN1bHQ9ImVmZmVjdDFfaW5uZXJTaGFkb3dfMjI2MF8yMjE0Ii8+CjwvZmlsdGVyPgo8ZmlsdGVyIGlkPSJmaWx0ZXIxX2lfMjI2MF8yMjE0IiB4PSIwLjgyODEyNSIgeT0iMTcuNDc1MSIgd2lkdGg9IjUyLjczNDQiIGhlaWdodD0iMzYuMDc2MiIgZmlsdGVyVW5pdHM9InVzZXJTcGFjZU9uVXNlIiBjb2xvci1pbnRlcnBvbGF0aW9uLWZpbHRlcnM9InNSR0IiPgo8ZmVGbG9vZCBmbG9vZC1vcGFjaXR5PSIwIiByZXN1bHQ9IkJhY2tncm91bmRJbWFnZUZpeCIvPgo8ZmVCbGVuZCBtb2RlPSJub3JtYWwiIGluPSJTb3VyY2VHcmFwaGljIiBpbjI9IkJhY2tncm91bmRJbWFnZUZpeCIgcmVzdWx0PSJzaGFwZSIvPgo8ZmVDb2xvck1hdHJpeCBpbj0iU291cmNlQWxwaGEiIHR5cGU9Im1hdHJpeCIgdmFsdWVzPSIwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAxMjcgMCIgcmVzdWx0PSJoYXJkQWxwaGEiLz4KPGZlT2Zmc2V0Lz4KPGZlR2F1c3NpYW5CbHVyIHN0ZERldmlhdGlvbj0iMTQuNDQ1OSIvPgo8ZmVDb21wb3NpdGUgaW4yPSJoYXJkQWxwaGEiIG9wZXJhdG9yPSJhcml0aG1ldGljIiBrMj0iLTEiIGszPSIxIi8+CjxmZUNvbG9yTWF0cml4IHR5cGU9Im1hdHJpeCIgdmFsdWVzPSIwIDAgMCAwIDAuODE2OTkxIDAgMCAwIDAgMC43Nzk2NzggMCAwIDAgMCAxIDAgMCAwIDEgMCIvPgo8ZmVCbGVuZCBtb2RlPSJub3JtYWwiIGluMj0ic2hhcGUiIHJlc3VsdD0iZWZmZWN0MV9pbm5lclNoYWRvd18yMjYwXzIyMTQiLz4KPC9maWx0ZXI+CjxmaWx0ZXIgaWQ9ImZpbHRlcjJfaV8yMjYwXzIyMTQiIHg9IjEwLjIxODgiIHk9IjEwLjIxNTgiIHdpZHRoPSIzMy4wNzAzIiBoZWlnaHQ9IjMzLjA2ODgiIGZpbHRlclVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgY29sb3ItaW50ZXJwb2xhdGlvbi1maWx0ZXJzPSJzUkdCIj4KPGZlRmxvb2QgZmxvb2Qtb3BhY2l0eT0iMCIgcmVzdWx0PSJCYWNrZ3JvdW5kSW1hZ2VGaXgiLz4KPGZlQmxlbmQgbW9kZT0ibm9ybWFsIiBpbj0iU291cmNlR3JhcGhpYyIgaW4yPSJCYWNrZ3JvdW5kSW1hZ2VGaXgiIHJlc3VsdD0ic2hhcGUiLz4KPGZlQ29sb3JNYXRyaXggaW49IlNvdXJjZUFscGhhIiB0eXBlPSJtYXRyaXgiIHZhbHVlcz0iMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMTI3IDAiIHJlc3VsdD0iaGFyZEFscGhhIi8+CjxmZU1vcnBob2xvZ3kgcmFkaXVzPSI1LjY1Mjc0IiBvcGVyYXRvcj0iZXJvZGUiIGluPSJTb3VyY2VBbHBoYSIgcmVzdWx0PSJlZmZlY3QxX2lubmVyU2hhZG93XzIyNjBfMjIxNCIvPgo8ZmVPZmZzZXQvPgo8ZmVHYXVzc2lhbkJsdXIgc3RkRGV2aWF0aW9uPSI1LjI0NDQ5Ii8+CjxmZUNvbXBvc2l0ZSBpbjI9ImhhcmRBbHBoYSIgb3BlcmF0b3I9ImFyaXRobWV0aWMiIGsyPSItMSIgazM9IjEiLz4KPGZlQ29sb3JNYXRyaXggdHlwZT0ibWF0cml4IiB2YWx1ZXM9IjAgMCAwIDAgMC45NDkwMiAwIDAgMCAwIDAuNzY0NzA2IDAgMCAwIDAgMC45MzcyNTUgMCAwIDAgMSAwIi8+CjxmZUJsZW5kIG1vZGU9Im5vcm1hbCIgaW4yPSJzaGFwZSIgcmVzdWx0PSJlZmZlY3QxX2lubmVyU2hhZG93XzIyNjBfMjIxNCIvPgo8L2ZpbHRlcj4KPGZpbHRlciBpZD0iZmlsdGVyM19pXzIyNjBfMjIxNCIgeD0iMC44MjgxMjUiIHk9IjE3LjQ3NTEiIHdpZHRoPSI1Mi43MzQ0IiBoZWlnaHQ9IjM2LjA3NjIiIGZpbHRlclVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgY29sb3ItaW50ZXJwb2xhdGlvbi1maWx0ZXJzPSJzUkdCIj4KPGZlRmxvb2QgZmxvb2Qtb3BhY2l0eT0iMCIgcmVzdWx0PSJCYWNrZ3JvdW5kSW1hZ2VGaXgiLz4KPGZlQmxlbmQgbW9kZT0ibm9ybWFsIiBpbj0iU291cmNlR3JhcGhpYyIgaW4yPSJCYWNrZ3JvdW5kSW1hZ2VGaXgiIHJlc3VsdD0ic2hhcGUiLz4KPGZlQ29sb3JNYXRyaXggaW49IlNvdXJjZUFscGhhIiB0eXBlPSJtYXRyaXgiIHZhbHVlcz0iMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMTI3IDAiIHJlc3VsdD0iaGFyZEFscGhhIi8+CjxmZU9mZnNldC8+CjxmZUdhdXNzaWFuQmx1ciBzdGREZXZpYXRpb249IjMuNzk5OSIvPgo8ZmVDb21wb3NpdGUgaW4yPSJoYXJkQWxwaGEiIG9wZXJhdG9yPSJhcml0aG1ldGljIiBrMj0iLTEiIGszPSIxIi8+CjxmZUNvbG9yTWF0cml4IHR5cGU9Im1hdHJpeCIgdmFsdWVzPSIwIDAgMCAwIDAuNjk0NzQ4IDAgMCAwIDAgMC42MzI1MTMgMCAwIDAgMCAxIDAgMCAwIDEgMCIvPgo8ZmVCbGVuZCBtb2RlPSJub3JtYWwiIGluMj0ic2hhcGUiIHJlc3VsdD0iZWZmZWN0MV9pbm5lclNoYWRvd18yMjYwXzIyMTQiLz4KPC9maWx0ZXI+CjwvZGVmcz4KPC9zdmc+Cg=="/><span class="workspace-status-text">AGM is monitoring the growth objective</span><span class="workspace-live-dot" aria-hidden="true"></span></div></div>
 </div></div><div class="demo-footer"><span><b>Illustrative workflow</b> · No external actions performed</span><span><button type="button" id="motion-play">Play demo</button> <button type="button" id="motion-replay">Replay ↻</button></span></div></section>
 <section class="section positioning reveal" id="approach"><div class="section-intro"><span class="kicker">WHY AGM</span><h2>Doing more isn't enough.<br/>Do the <em>right things.</em></h2><p>AI can help you execute almost anything. But growing a business means choosing which objectives, strategies and actions are worth pursuing.</p></div><div class="comparison why-comparison">
