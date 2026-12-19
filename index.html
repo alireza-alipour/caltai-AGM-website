@@ -1203,44 +1203,28 @@ section.section.trust>div{min-width:0}
 section.section.trust .trust-card{padding:0}
 }
 </style><style id="section-transitions">
-/* Page background only; preserve white UI surfaces and dark CTA. */
 body,.site-header{background:#F5F5F2}
 #main > #autonomy{border-top:1px solid #d5d5cf;padding-top:clamp(48px,6vw,88px)}
+#main > #autonomy.reveal,#main > #capabilities.reveal{animation:none;opacity:1;transform:none}
+#main > #autonomy{position:sticky;top:var(--autonomy-pin-top,0px);z-index:0}
 #main > #capabilities{
-  position:relative;
-  z-index:2;
-  background:#F5F5F2;
-  padding-top:clamp(40px,6vw,80px);
-  box-shadow:0 -1px 0 #deded8;
+  position:relative;z-index:2;isolation:isolate;
+  background:#F5F5F2;padding-top:clamp(40px,6vw,80px);
 }
 #main > #capabilities::before{
-  content:"";
-  position:absolute;
-  pointer-events:none;
-  left:0;right:0;top:-25px;height:25px;
-  background:conic-gradient(from 90deg,#F5F5F2 25%,transparent 0 50%,#F5F5F2 0 75%,transparent 0) 0 0/10px 10px;
-  mask-image:linear-gradient(to bottom,transparent,#000);
+  content:"";position:absolute;inset:0 calc((100% - 100vw)/2);
+  background:#F5F5F2;z-index:-1;pointer-events:none;
 }
-@supports (animation-timeline:view()){
-  @media(prefers-reduced-motion:no-preference){
-    #main > #capabilities.reveal.is-visible{
-      animation:manager-layer-in linear both;
-      animation-timeline:view();
-      animation-range:entry 0% entry 45%;
-    }
-    @keyframes manager-layer-in{
-      from{transform:translateY(24px)}
-      to{transform:translateY(0)}
-    }
-    #main > #capabilities::before{
-      animation:pixel-edge-in linear both;
-      animation-timeline:view();
-      animation-range:entry 0% entry 45%;
-    }
-    @keyframes pixel-edge-in{from{opacity:0}to{opacity:1}}
-  }
+#manager-pixel-edge{
+  position:absolute;bottom:100%;left:50%;transform:translateX(-50%);
+  width:100vw;height:35px;display:block;pointer-events:none;
 }
+#main > #capabilities ~ section{position:relative;z-index:2}
 #main > #early-access{background:#111;color:#fff;border-color:#111}
+@media(prefers-reduced-motion:reduce){
+  #main > #autonomy{position:relative;top:auto}
+  #manager-pixel-edge{display:none}
+}
 </style></head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -1307,7 +1291,7 @@ body,.site-header{background:#F5F5F2}
 <figcaption>You set things in motion. You stay in control.</figcaption>
 </figure>
 </section>
-<section class="section capabilities reveal" id="capabilities"><div class="section-head"><div><span class="kicker">A MANAGER, NOT JUST AN AGENT</span><h2>Growth intelligence.<br/><em>Built in.</em></h2></div><p><span class="desktop-copy">A focused system for the growth decisions founders face every day, not another general-purpose agent to configure.</span><span class="phone-copy">Built for growth, not endless prompting.</span></p></div><span class="phone-copy swipe-hint">Swipe to explore →</span><div class="bento editorial-grid">
+<section class="section capabilities reveal" id="capabilities"><canvas id="manager-pixel-edge" aria-hidden="true"></canvas><div class="section-head"><div><span class="kicker">A MANAGER, NOT JUST AN AGENT</span><h2>Growth intelligence.<br/><em>Built in.</em></h2></div><p><span class="desktop-copy">A focused system for the growth decisions founders face every day, not another general-purpose agent to configure.</span><span class="phone-copy">Built for growth, not endless prompting.</span></p></div><span class="phone-copy swipe-hint">Swipe to explore →</span><div class="bento editorial-grid">
 <article class="feature knowledge"><div class="feature-copy"><span class="feature-index">01 / KNOWLEDGE</span><h3>Growth expertise built in.</h3><p><span class="desktop-copy">Structured GTM methods and business context inform the choice of strategy, with room for creative thinking.</span><span class="phone-copy">GTM expertise informs your next move.</span></p></div><div class="editorial-surface library-surface"><div class="surface-head"><span>Growth knowledge</span><small>Illustrative library</small></div><div class="library-row"><span class="book-mark amber">01</span><div><b>Customer discovery</b><small>Demand validation · Early stage</small></div><span class="row-end">↗</span></div><div class="library-row"><span class="book-mark violet">02</span><div><b>Positioning &amp; messaging</b><small>Market context · Differentiation</small></div><span class="row-end">↗</span></div><div class="library-row"><span class="book-mark sage">03</span><div><b>Channel selection</b><small>Acquisition · Applicability</small></div><span class="row-end">↗</span></div></div></article>
 <article class="feature autonomy"><div class="feature-copy"><span class="feature-index">02 / HUMAN + AI</span><h3>Autonomy, with you in control.</h3><p><span class="desktop-copy">AGM is designed to recommend actions, explain its reasoning and involve you where decisions or approvals matter.</span><span class="phone-copy">Review recommendations and stay in control.</span></p></div><div class="editorial-surface review-surface"><div class="surface-head"><span><img alt="" height="22" src="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTQiIGhlaWdodD0iNTQiIHZpZXdCb3g9IjAgMCA1NCA1NCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGcgZmlsdGVyPSJ1cmwoI2ZpbHRlcjBfaV8yMjYwXzIyMTQpIj4KPGNpcmNsZSBjeD0iMjYuNzUxNiIgY3k9IjI2Ljc1MTYiIHI9IjI2Ljc1MTYiIGZpbGw9IiNGRjg2MUMiLz4KPC9nPgo8ZyBmaWx0ZXI9InVybCgjZmlsdGVyMV9pXzIyNjBfMjIxNCkiPgo8cGF0aCBkPSJNNDcuMDQzOSAxNy40NzUxQzUwLjI5MzEgMTcuNDc1MiA1Mi45NjU0IDE5LjkyNDcgNTMuMzI1MiAyMy4wNzY3TDUzLjQyNzcgMjMuOTYxNEM1My41MTY3IDI0Ljg1MTMgNTMuNTYyNSAyNS43NTQyIDUzLjU2MjUgMjYuNjY3NUM1My41NjI0IDQxLjUxNSA0MS41MjMzIDUzLjU1MTEgMjYuNjcyOSA1My41NTEzQzE0LjY4ODUgNTMuNTUxMiA0LjUzNTQ0IDQ1LjcxMjggMS4wNjI1IDM0Ljg4NDNWMzQuODgzM0MwLjk0MzUwOCAzNC41MjQxIDAuODI4MTU1IDMzLjg1NjIgMC44MjgxMjUgMzMuNDgxQzAuODI4MTUxIDMxLjExMDcgMi43NTA0NyAyOS4xODkgNS4xMjEwOSAyOS4xODlDNS44MTU4IDI5LjE4OTEgNi40ODU1MyAyOS4zNzA3IDcuMDYzNDggMjkuNjYxNkg3LjA2NDQ1QzEwLjcwMzYgMzEuNTMyOSAxNC45NTg0IDMyLjY1NDggMTkuMzMxMSAzMi42NTQ4QzI4LjUzNDcgMzIuNjU0NyAzNi42NDYyIDI3Ljk3NzQgNDEuNDE2IDIwLjg2OTZDNDEuNTI3IDIwLjcwNDIgNDEuNTY4OCAyMC42MTg5IDQxLjY4NDYgMjAuNDM4QzQyLjgwMzggMTguNjU4OSA0NC43ODU5IDE3LjQ3NTMgNDcuMDQzOSAxNy40NzUxWiIgZmlsbD0iIzYxM0VFOSIvPgo8L2c+CjxnIGZpbHRlcj0idXJsKCNmaWx0ZXIyX2lfMjI2MF8yMjE0KSI+CjxjaXJjbGUgY3g9IjI2Ljc1MzMiIGN5PSIyNi43NTAzIiByPSIxNi41MzQ1IiBmaWxsPSIjRTA2RUI1Ii8+CjwvZz4KPGcgZmlsdGVyPSJ1cmwoI2ZpbHRlcjNfaV8yMjYwXzIyMTQpIj4KPHBhdGggZD0iTTQ3LjA0MzkgMTcuNDc1MUM1MC4yOTMxIDE3LjQ3NTIgNTIuOTY1NCAxOS45MjQ3IDUzLjMyNTIgMjMuMDc2N0w1My40Mjc3IDIzLjk2MTRDNTMuNTE2NyAyNC44NTEzIDUzLjU2MjUgMjUuNzU0MiA1My41NjI1IDI2LjY2NzVDNTMuNTYyNCA0MS41MTUgNDEuNTIzMyA1My41NTExIDI2LjY3MjkgNTMuNTUxM0MxNC42ODg1IDUzLjU1MTIgNC41MzU0NCA0NS43MTI4IDEuMDYyNSAzNC44ODQzVjM0Ljg4MzNDMC45NDM1MDggMzQuNTI0MSAwLjgyODE1NSAzMy44NTYyIDAuODI4MTI1IDMzLjQ4MUMwLjgyODE1IDMxLjExMDcgMi43NTA0NyAyOS4xODkgNS4xMjEwOSAyOS4xODlDNS44MTU4IDI5LjE4OTEgNi40ODU1MyAyOS4zNzA3IDcuMDYzNDggMjkuNjYxNkg3LjA2NDQ1QzEwLjcwMzYgMzEuNTMyOSAxNC45NTg0IDMyLjY1NDggMTkuMzMxMSAzMi42NTQ4QzI4LjUzNDcgMzIuNjU0NyAzNi42NDYyIDI3Ljk3NzQgNDEuNDE2IDIwLjg2OTZDNDEuNTI3IDIwLjcwNDIgNDEuNTY4OCAyMC42MTg5IDQxLjY4NDYgMjAuNDM4QzQyLjgwMzggMTguNjU4OSA0NC43ODU5IDE3LjQ3NTMgNDcuMDQzOSAxNy40NzUxWiIgZmlsbD0iIzYxM0VFOSIgZmlsbC1vcGFjaXR5PSIwLjc5Ii8+CjwvZz4KPGRlZnM+CjxmaWx0ZXIgaWQ9ImZpbHRlcjBfaV8yMjYwXzIyMTQiIHg9IjAiIHk9IjAiIHdpZHRoPSI1My41IiBoZWlnaHQ9IjUzLjUwMjkiIGZpbHRlclVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgY29sb3ItaW50ZXJwb2xhdGlvbi1maWx0ZXJzPSJzUkdCIj4KPGZlRmxvb2QgZmxvb2Qtb3BhY2l0eT0iMCIgcmVzdWx0PSJCYWNrZ3JvdW5kSW1hZ2VGaXgiLz4KPGZlQmxlbmQgbW9kZT0ibm9ybWFsIiBpbj0iU291cmNlR3JhcGhpYyIgaW4yPSJCYWNrZ3JvdW5kSW1hZ2VGaXgiIHJlc3VsdD0ic2hhcGUiLz4KPGZlQ29sb3JNYXRyaXggaW49IlNvdXJjZUFscGhhIiB0eXBlPSJtYXRyaXgiIHZhbHVlcz0iMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMTI3IDAiIHJlc3VsdD0iaGFyZEFscGhhIi8+CjxmZU1vcnBob2xvZ3kgcmFkaXVzPSI0LjM5NjU4IiBvcGVyYXRvcj0iZXJvZGUiIGluPSJTb3VyY2VBbHBoYSIgcmVzdWx0PSJlZmZlY3QxX2lubmVyU2hhZG93XzIyNjBfMjIxNCIvPgo8ZmVPZmZzZXQvPgo8ZmVHYXVzc2lhbkJsdXIgc3RkRGV2aWF0aW9uPSIzLjU4MDA3Ii8+CjxmZUNvbXBvc2l0ZSBpbjI9ImhhcmRBbHBoYSIgb3BlcmF0b3I9ImFyaXRobWV0aWMiIGsyPSItMSIgazM9IjEiLz4KPGZlQ29sb3JNYXRyaXggdHlwZT0ibWF0cml4IiB2YWx1ZXM9IjAgMCAwIDAgMSAwIDAgMCAwIDAuNzcwNzQgMCAwIDAgMCAwLjU2OTkwMSAwIDAgMCAxIDAiLz4KPGZlQmxlbmQgbW9kZT0ibm9ybWFsIiBpbjI9InNoYXBlIiByZXN1bHQ9ImVmZmVjdDFfaW5uZXJTaGFkb3dfMjI2MF8yMjE0Ii8+CjwvZmlsdGVyPgo8ZmlsdGVyIGlkPSJmaWx0ZXIxX2lfMjI2MF8yMjE0IiB4PSIwLjgyODEyNSIgeT0iMTcuNDc1MSIgd2lkdGg9IjUyLjczNDQiIGhlaWdodD0iMzYuMDc2MiIgZmlsdGVyVW5pdHM9InVzZXJTcGFjZU9uVXNlIiBjb2xvci1pbnRlcnBvbGF0aW9uLWZpbHRlcnM9InNSR0IiPgo8ZmVGbG9vZCBmbG9vZC1vcGFjaXR5PSIwIiByZXN1bHQ9IkJhY2tncm91bmRJbWFnZUZpeCIvPgo8ZmVCbGVuZCBtb2RlPSJub3JtYWwiIGluPSJTb3VyY2VHcmFwaGljIiBpbjI9IkJhY2tncm91bmRJbWFnZUZpeCIgcmVzdWx0PSJzaGFwZSIvPgo8ZmVDb2xvck1hdHJpeCBpbj0iU291cmNlQWxwaGEiIHR5cGU9Im1hdHJpeCIgdmFsdWVzPSIwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAxMjcgMCIgcmVzdWx0PSJoYXJkQWxwaGEiLz4KPGZlT2Zmc2V0Lz4KPGZlR2F1c3NpYW5CbHVyIHN0ZERldmlhdGlvbj0iMTQuNDQ1OSIvPgo8ZmVDb21wb3NpdGUgaW4yPSJoYXJkQWxwaGEiIG9wZXJhdG9yPSJhcml0aG1ldGljIiBrMj0iLTEiIGszPSIxIi8+CjxmZUNvbG9yTWF0cml4IHR5cGU9Im1hdHJpeCIgdmFsdWVzPSIwIDAgMCAwIDAuODE2OTkxIDAgMCAwIDAgMC43Nzk2NzggMCAwIDAgMCAxIDAgMCAwIDEgMCIvPgo8ZmVCbGVuZCBtb2RlPSJub3JtYWwiIGluMj0ic2hhcGUiIHJlc3VsdD0iZWZmZWN0MV9pbm5lclNoYWRvd18yMjYwXzIyMTQiLz4KPC9maWx0ZXI+CjxmaWx0ZXIgaWQ9ImZpbHRlcjJfaV8yMjYwXzIyMTQiIHg9IjEwLjIxODgiIHk9IjEwLjIxNTgiIHdpZHRoPSIzMy4wNzAzIiBoZWlnaHQ9IjMzLjA2ODgiIGZpbHRlclVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgY29sb3ItaW50ZXJwb2xhdGlvbi1maWx0ZXJzPSJzUkdCIj4KPGZlRmxvb2QgZmxvb2Qtb3BhY2l0eT0iMCIgcmVzdWx0PSJCYWNrZ3JvdW5kSW1hZ2VGaXgiLz4KPGZlQmxlbmQgbW9kZT0ibm9ybWFsIiBpbj0iU291cmNlR3JhcGhpYyIgaW4yPSJCYWNrZ3JvdW5kSW1hZ2VGaXgiIHJlc3VsdD0ic2hhcGUiLz4KPGZlQ29sb3JNYXRyaXggaW49IlNvdXJjZUFscGhhIiB0eXBlPSJtYXRyaXgiIHZhbHVlcz0iMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMTI3IDAiIHJlc3VsdD0iaGFyZEFscGhhIi8+CjxmZU1vcnBob2xvZ3kgcmFkaXVzPSI1LjY1Mjc0IiBvcGVyYXRvcj0iZXJvZGUiIGluPSJTb3VyY2VBbHBoYSIgcmVzdWx0PSJlZmZlY3QxX2lubmVyU2hhZG93XzIyNjBfMjIxNCIvPgo8ZmVPZmZzZXQvPgo8ZmVHYXVzc2lhbkJsdXIgc3RkRGV2aWF0aW9uPSI1LjI0NDQ5Ii8+CjxmZUNvbXBvc2l0ZSBpbjI9ImhhcmRBbHBoYSIgb3BlcmF0b3I9ImFyaXRobWV0aWMiIGsyPSItMSIgazM9IjEiLz4KPGZlQ29sb3JNYXRyaXggdHlwZT0ibWF0cml4IiB2YWx1ZXM9IjAgMCAwIDAgMC45NDkwMiAwIDAgMCAwIDAuNzY0NzA2IDAgMCAwIDAgMC45MzcyNTUgMCAwIDAgMSAwIi8+CjxmZUJsZW5kIG1vZGU9Im5vcm1hbCIgaW4yPSJzaGFwZSIgcmVzdWx0PSJlZmZlY3QxX2lubmVyU2hhZG93XzIyNjBfMjIxNCIvPgo8L2ZpbHRlcj4KPGZpbHRlciBpZD0iZmlsdGVyM19pXzIyNjBfMjIxNCIgeD0iMC44MjgxMjUiIHk9IjE3LjQ3NTEiIHdpZHRoPSI1Mi43MzQ0IiBoZWlnaHQ9IjM2LjA3NjIiIGZpbHRlclVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgY29sb3ItaW50ZXJwb2xhdGlvbi1maWx0ZXJzPSJzUkdCIj4KPGZlRmxvb2QgZmxvb2Qtb3BhY2l0eT0iMCIgcmVzdWx0PSJCYWNrZ3JvdW5kSW1hZ2VGaXgiLz4KPGZlQmxlbmQgbW9kZT0ibm9ybWFsIiBpbj0iU291cmNlR3JhcGhpYyIgaW4yPSJCYWNrZ3JvdW5kSW1hZ2VGaXgiIHJlc3VsdD0ic2hhcGUiLz4KPGZlQ29sb3JNYXRyaXggaW49IlNvdXJjZUFscGhhIiB0eXBlPSJtYXRyaXgiIHZhbHVlcz0iMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMCAwIDAgMTI3IDAiIHJlc3VsdD0iaGFyZEFscGhhIi8+CjxmZU9mZnNldC8+CjxmZUdhdXNzaWFuQmx1ciBzdGREZXZpYXRpb249IjMuNzk5OSIvPgo8ZmVDb21wb3NpdGUgaW4yPSJoYXJkQWxwaGEiIG9wZXJhdG9yPSJhcml0aG1ldGljIiBrMj0iLTEiIGszPSIxIi8+CjxmZUNvbG9yTWF0cml4IHR5cGU9Im1hdHJpeCIgdmFsdWVzPSIwIDAgMCAwIDAuNjk0NzQ4IDAgMCAwIDAgMC42MzI1MTMgMCAwIDAgMCAxIDAgMCAwIDEgMCIvPgo8ZmVCbGVuZCBtb2RlPSJub3JtYWwiIGluMj0ic2hhcGUiIHJlc3VsdD0iZWZmZWN0MV9pbm5lclNoYWRvd18yMjYwXzIyMTQiLz4KPC9maWx0ZXI+CjwvZGVmcz4KPC9zdmc+Cg==" width="22"/> AGM recommendation</span><small class="pending-label">Awaiting review</small></div><div class="review-body"><small>PROPOSED OBJECTIVE</small><b>Validate customer demand</b><p>Speak with five relevant design partners before scaling acquisition.</p><div class="review-reason"><span>Why now?</span> Demand evidence is still limited.</div><div aria-label="Illustrative controls, not interactive" class="review-controls"><span>Review details</span><span>Approve proposal</span></div></div></div></article>
 <article class="feature evidence"><div class="feature-copy"><span class="feature-index">03 / CONTINUOUS LEARNING</span><h3>Every outcome informs the next move.</h3><p><span class="desktop-copy">Track what happened, evaluate the evidence and refine the next growth recommendation.</span><span class="phone-copy">Learn from outcomes and adapt.</span></p></div><div class="editorial-surface evidence-surface"><div class="surface-head"><span>Discovery activity</span><small>Example evidence</small></div><div class="activity-row"><span class="activity-dot done">✓</span><div><b>Founder reports two conversations</b><small>Reported outcome</small></div></div><div class="activity-row"><span class="activity-dot done">✓</span><div><b>AGM identifies a validation gap</b><small>Evidence evaluation</small></div></div><div class="activity-row next"><span class="activity-dot">↗</span><div><b>Recommend the next interview</b><small>Next proposed action</small></div></div></div></article>
@@ -1462,5 +1446,31 @@ accessForm.addEventListener('submit', async event => {
 (()=>{const root=document.getElementById('product');const queue=root.querySelector('.app-queue');const toggle=root.querySelector('.phone-task-toggle');const close=root.querySelector('.phone-task-close');const backdrop=root.querySelector('.phone-task-backdrop');const mobile=matchMedia('(max-width:760px)');const focus=root.querySelector('.app-focus');
 function setOpen(open,restore=true){open=open&&mobile.matches;root.classList.toggle('phone-tasks-open',open);toggle.setAttribute('aria-expanded',String(open));queue.inert=mobile.matches&&!open;focus.inert=open;if(open){close.focus();}else if(restore&&mobile.matches){toggle.focus();}}
 toggle.addEventListener('click',()=>setOpen(true));close.addEventListener('click',()=>setOpen(false));backdrop.addEventListener('click',()=>setOpen(false));queue.addEventListener('click',e=>{if(mobile.matches&&e.target.closest('.queue-item'))setOpen(false);});root.addEventListener('keydown',e=>{if(e.key==='Escape'&&root.classList.contains('phone-tasks-open'))setOpen(false);});mobile.addEventListener('change',()=>setOpen(false,false));setOpen(false,false);
+})();
+</script><script>
+(function initManagerLayerTransition(){
+  const autonomy=document.getElementById('autonomy');
+  const edge=document.getElementById('manager-pixel-edge');
+  if(!autonomy||!edge)return;
+  const context=edge.getContext('2d');
+  function layoutTransition(){
+    const header=document.querySelector('.site-header');
+    const headerHeight=header?header.getBoundingClientRect().height:0;
+    autonomy.style.setProperty('--autonomy-pin-top',Math.min(headerHeight,window.innerHeight-autonomy.offsetHeight)+'px');
+    if(!context)return;
+    const width=Math.ceil(edge.getBoundingClientRect().width);
+    const scale=window.devicePixelRatio||1;
+    edge.width=Math.ceil(width*scale);edge.height=Math.ceil(35*scale);
+    context.setTransform(scale,0,0,scale,0,0);
+    context.fillStyle='#F5F5F2';
+    // Deterministic irregular edge, using exactly five CSS pixel cells.
+    for(let column=0;column<Math.ceil(width/5);column++){
+      const height=5*(1+((column*37 ^ column*column*13)>>>0)%7);
+      context.fillRect(column*5,35-height,5,height);
+    }
+  }
+  layoutTransition();
+  window.addEventListener('resize',layoutTransition,{passive:true});
+  if('ResizeObserver' in window)new ResizeObserver(layoutTransition).observe(autonomy);
 })();
 </script></body></html>
