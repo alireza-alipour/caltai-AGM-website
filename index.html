@@ -1220,6 +1220,13 @@ body,.site-header{background:#F5F5F2}
   width:100vw;height:125px;display:block;filter:drop-shadow(0 -6px 9px rgba(0,0,0,.14));clip-path:inset(-40px -40px 25px -40px);pointer-events:none;
 }
 #main > #capabilities ~ section{position:relative;z-index:2}
+#main > #capabilities ~ section:not(#early-access){isolation:isolate}
+#main > #capabilities ~ section:not(#early-access)::before{
+  content:"";position:absolute;inset:0 calc((100% - 100vw)/2);
+  background:#F5F5F2;z-index:-1;pointer-events:none;
+}
+#main > #early-access{box-shadow:0 0 0 100vmax #F5F5F2;clip-path:inset(0 -100vmax)}
+footer{position:relative;z-index:2;background:#F5F5F2}
 #main > #early-access{background:#111;color:#fff;border-color:#111}
 @media(prefers-reduced-motion:reduce){
   #main > #autonomy{position:relative;top:auto;margin-bottom:0}
